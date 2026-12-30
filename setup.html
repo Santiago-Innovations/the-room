@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Welcome to The Room</title>
+<style>
+:root{--bg:#0f1115;--panel:#171b23;--line:#2a303c;--text:#e6e8ee;--muted:#9aa0aa;--go:#5b9bff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,Segoe UI,sans-serif;display:flex;justify-content:center;padding:36px 16px 60px}
+main{width:100%;max-width:640px}h1{font-size:27px;margin:0 0 4px}p.lead{color:var(--muted);margin:0 0 26px}
+h2{font-size:15px;letter-spacing:.02em;margin:26px 0 8px}small{color:var(--muted)}
+input[type=text]{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
+input[type=text]:focus{outline:2px solid var(--go);border-color:transparent}
+.ai{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:9px 0}
+.ai.on{border-color:#3d5a8f}.ai .top{display:flex;gap:11px;align-items:flex-start;cursor:pointer}
+.ai .top input{width:20px;height:20px;margin-top:3px;accent-color:var(--go)}.ai b{font-size:16px}
+.ai .st{font-size:13px;margin-top:2px}.ok{color:#2fbf8f}.warn{color:#f2c14e}.bad{color:#e06c6c}
+.ai .more{margin:11px 0 0 31px;display:none}.ai.on .more{display:block}
+.ai .more label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);margin-top:8px;cursor:pointer}
+.ai .more label input{accent-color:var(--go)}
+button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#222834;color:var(--text);padding:8px 14px;cursor:pointer}
+button.sm{font-size:13px;padding:5px 11px;margin-top:8px}
+button.sm.ghost{background:transparent;border:1px solid currentColor;color:inherit;opacity:.75}button.go{background:var(--go);border-color:var(--go);color:#fff;font-weight:600;padding:13px 22px;font-size:17px;margin-top:26px}
+.fold{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:9px 0}.fold .p{font-family:Consolas,monospace;font-size:13px;color:var(--muted);word-break:break-all}.fold .d{font-size:14px;margin-top:5px}.fold.off{border-style:dashed}
+.fold .row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.fold .x{font-size:13px;padding:3px 9px}.lv{display:flex;gap:8px;margin-top:10px}.lv button{flex:1;font-size:14px;padding:7px 8px}.lv button.sel{background:#243556;border-color:var(--go);color:#fff;font-weight:600}
+.fold .w{font-size:13px;color:#f2c14e;margin-top:6px}#addrow{display:flex;gap:8px;margin:9px 0;flex-wrap:wrap}#addrow input{flex:1;min-width:220px;font-size:14px;padding:8px 10px}details{margin-top:10px;font-size:14px;color:var(--muted)}details summary{cursor:pointer}details li{margin:5px 0}
+button:disabled{opacity:.45;cursor:default}#msg{color:var(--warn);min-height:22px;margin-top:10px;color:#f2c14e}
+</style></head><body><main>
+<h1>Welcome to The Room</h1>
+<p class="lead">One table where your AIs work together. Three quick things, then you are in.</p>
+<h2>What should they call you?</h2>
+<input type="text" id="you" maxlength="30" placeholder="Your first name" autocomplete="off">
+<h2>Which AIs do you have a subscription for?</h2>
+<small>Check the ones you pay for. Name each one, or let it pick its own name.</small>
+<div id="ais"></div>
+<h2>What can your AIs change on this computer?</h2>
+<small>They can look around to find things. They can only change what you list here. You can add or remove folders any time in the Room.</small>
+<div class="fold"><b>Their own workshop</b><div class="p" id="work"></div><div class="d">A new, empty folder made just for them. They can make, change and delete anything in it. Nothing of yours is in there.</div></div>
+<div id="folds"></div>
+<div id="addrow"><button id="addf">+ Add a folder of yours</button><input type="text" id="pastef" placeholder="or paste a folder path here and press Enter" autocomplete="off"></div>
+<div class="fold"><b>Where finished work is kept</b><div class="d">Your AIs clean up behind themselves. They delete their scratch files, and finished results they no longer open every day are moved here and written into a list, so the drive they work on never fills up. A bigger, slower drive is fine. Leave it empty and they will ask you where things can go.</div><input type="text" id="storef" placeholder="paste a folder path, for example D:\Room storage" autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:8px"></div>
+<div class="fold off"><b>Everything else on this computer</b><div class="d"><b>They can look, not touch.</b> They can open and read files anywhere when the work needs it, but they can't change or delete anything outside the folders above. The places where passwords and keys are kept stay closed. When an AI needs more, it asks, and you get a card to say yes or no.</div></div>
+<h2>When an AI wants to run a program</h2>
+<small>A program is not a file edit. It runs with <b>your</b> full access to this computer, not just the folders above. So each one waits for a yes.</small>
+<div class="fold"><div class="lv" style="margin-top:0"><button id="pg-ask" class="sel">I say yes or no every time</button><button id="pg-check">A safety check may say yes for me</button></div><div class="d" id="pg-d"></div></div>
+<details><summary>How sure is that?</summary><ul>
+<li><b>Changing and deleting is locked.</b> Each AI is started with only the folders above unlocked, so it can't change or delete a file anywhere else.</li>
+<li><b>Looking is open on purpose,</b> so they can find and sort your files. The places where passwords and keys are kept are closed. For Claude that is a lock. For the others it is a rule they follow, not a lock.</li>
+<li><b>What an AI reads goes to the company that makes it,</b> the same as when you paste it into their app.</li>
+<li><b>Programs are the one door past the folder lock.</b> That is why each one needs a yes. Read what it will run before you click.</li>
+<li><b>Deletes are final.</b> The Room keeps no undo for your folders. Keep a copy of anything you can't lose.</li>
+</ul></details>
+<button class="go" id="go">Open my Room</button>
+<div id="msg"></div>
+</main><script>
+var K='__TOKEN__',A=[],pick={},busy=false,F=[],PG='ask';
+var PGT={ask:'<b>Safest.</b> You see exactly what it wants to run and click Approve or No. Nothing runs while you are away.',check:'If you don\u2019t answer in 5 seconds, a separate Claude with no tools reads the program and decides. Anything that deletes folders, sends files off this computer, or changes Windows always waits for you. Needs Claude at your table.'};
+function drawP(){$('pg-ask').className=PG==='ask'?'sel':'';$('pg-check').className=PG==='check'?'sel':'';$('pg-d').innerHTML=PGT[PG]}
+var LV={look:'<b>Look only.</b> They can open and read the files in this folder. They can\u2019t change or delete anything.',change:'They can add, change and <b>delete</b> files in this folder and the folders inside it.'};
+function drawF(){var h='';F.forEach(function(f,i){h+='<div class="fold"><div class="row"><div><b>'+esc(f.dir.split(/[\\\/]/).filter(Boolean).pop())+'</b><div class="p">'+esc(f.dir)+'</div></div><button class="x" data-rm="'+i+'">Remove</button></div><div class="d">'+LV.change+'</div>'+(f.warn?'<div class="w">'+esc(f.warn)+'</div>':'')+(f.sure?(f.yes?'<div class="w">You said yes to this: '+esc(f.sure)+'</div>':'<div class="w" style="color:#e06c6c"><b>Think first.</b> '+esc(f.sure)+'<br><button class="sm" data-yes="'+i+'">Yes, add it anyway</button> <button class="sm" data-rm="'+i+'">No, take it off</button></div>'):'')+'</div>'});$('folds').innerHTML=h}
+function addF(r){if(!r||r.none)return;if(r.err){$('msg').textContent=r.err;return}$('msg').textContent='';if(F.some(function(f){return f.dir.toLowerCase()===r.dir.toLowerCase()})){$('msg').textContent='That folder is already on the list.';return}F.push({dir:r.dir,level:'change',warn:r.warn||'',sure:r.sure||'',yes:false});drawF()}
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function post(u,o){return fetch(u,{method:'POST',headers:{'x-room':K,'content-type':'application/json'},body:JSON.stringify(o||{})}).then(function(r){return r.json()})}
+function status(a){if(a.working)return '<span class="warn">'+esc(a.working)+'</span>';
+ if(a.kind==='local'){var L=a.local,n=L.count;return L.err?'<span class="bad">'+esc(L.err)+'</span>':a.working?'<span>'+esc(a.working)+'</span>':a.installed?'<span class="ok">\u2713 Ready: '+n+' local mind'+(n===1?'':'s')+'.</span>':n?'<span class="bad">Not on this computer yet.</span>':'<span class="bad">No mind on the list.</span>'}
+ if(!a.installed)return '<span class="bad">Not on this computer yet.</span>';
+ if(a.signedIn===true)return '<span class="ok">\u2713 Ready: installed and signed in.</span>';
+ if(a.signedIn===false)return '<span class="warn">Installed, but not signed in.</span>';
+ return '<span class="ok">\u2713 Installed.</span> <span style="color:var(--muted)">You sign in the first time it speaks, if it asks.</span>'}
+function localMore(a){var L=a.local,h='',n=L.count;
+ h+='<small>'+esc(L.line)+' They run on this computer; what they read is not sent anywhere.</small>';
+ h+='<div style="margin-top:8px">';
+ L.minds.forEach(function(m){h+='<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.07)"><div style="flex:1;min-width:0"><b>'+esc(m.name)+'</b> <small>'+esc(m.by)+(m.gb?' \u00B7 '+m.gb+' GB':'')+'</small></div><small>minds</small><select data-lcnp="'+m.i+'" title="How many minds this one model serves">'+[1,2,3,4].map(function(k){return '<option'+(k===m.np?' selected':'')+'>'+k+'</option>'}).join('')+'</select><button class="sm ghost" data-lcrm="'+m.i+'" title="Take it off the list">\u00D7</button></div>'});
+ (L.servers||[]).forEach(function(s,i){h+='<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.07)"><div style="flex:1;min-width:0"><b>Your server</b> <small>'+esc(s.base)+'</small></div>'+(s.models.length>1?'<select data-lcsm="'+i+'">'+s.models.map(function(m){return '<option'+(m===s.model?' selected':'')+'>'+esc(m)+'</option>'}).join('')+'</select>':'<small>'+esc(s.model)+'</small>')+'<button class="sm ghost" data-lcsrm="'+i+'" title="Take it off the list">\u00D7</button></div>'});
+ h+='</div>';
+ if(n<2)h+='<div style="margin-top:6px;font-size:13px;color:#f2c97c">'+(n?'One mind works, but a second one catches what the first one misses. ':'The list is empty. ')+'Add one below, or set a model to 2 minds.</div>';
+ if(L.minds.length&&!L.ready)h+='<div style="margin-top:8px"><button class="sm" data-install="local"'+(a.working?' disabled':'')+'>'+(L.err?'Try again':'Get '+(n===1?'it':'them')+'</button>')+'</div>';
+ if(L.busy)h+='<div style="margin-top:8px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden"><div style="height:100%;width:'+(L.pct|0)+'%;background:#9d8cf2"></div></div>';
+ h+='<details id="lc-d" style="margin-top:10px"'+(LC.open?' open':'')+'><summary style="cursor:pointer;color:var(--muted);font-size:13px">Add another, or use one you already have</summary><div style="margin-top:8px">';
+ (L.found||[]).forEach(function(f,i){h+='<div style="margin-bottom:6px"><button class="sm ghost" data-lcfound="'+i+'">Add '+esc(f.name)+'</button> <small>Found on this computer with '+f.models.length+' model'+(f.models.length===1?'':'s')+'.</small></div>'});
+ h+='<small>Paste any one of these, as many times as you like: the path of a model file on this computer (.gguf), a link to a model file, or the address of a local server such as Ollama or LM Studio.</small><input type="text" id="lc-in" value="'+esc(LC.val)+'" placeholder="C:\\models\\my-model.gguf  \u00B7  https://\u2026/model.gguf  \u00B7  localhost:11434">';
+ h+='<div style="margin-top:6px"><button class="sm" data-lc="use">Add it</button> <button class="sm ghost" data-lc="browse">Browse for a file</button>'+(!L.suggested||(L.servers||[]).length?' <button class="sm ghost" data-lc="auto">Back to the suggestion</button>':'')+'</div>';
+ if(LC.msg)h+='<div class="bad" style="margin-top:6px;font-size:13px">'+esc(LC.msg)+'</div>';
+ return h+'</div></details>'}
+var LC={open:false,val:'',msg:''};
+function lcSend(o){LC.msg='';post('/setup/local',o).then(function(r){LC.msg=r.err||'';if(!r.err){if(o.value)LC.val='';pick.local.on=true}load()})}
+document.addEventListener('toggle',function(e){if(e.target&&e.target.id==='lc-d')LC.open=e.target.open},true);
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='lc-in')LC.val=e.target.value});
+document.addEventListener('change',function(e){var t=e.target,g=function(k){return t&&t.getAttribute&&t.getAttribute(k)};
+ if(g('data-lcnp')!==null)lcSend({i:+g('data-lcnp'),np:+t.value});
+ else if(g('data-lcsm')!==null)lcSend({i:+g('data-lcsm'),serverModel:t.value})});
+document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target&&e.target.id==='lc-in'&&LC.val.trim())lcSend({value:LC.val.trim()})});
+document.addEventListener('click',function(e){var t=e.target,g=function(k){return t&&t.getAttribute&&t.getAttribute(k)},k=g('data-lc');
+ if(k==='use'){if(LC.val.trim())lcSend({value:LC.val.trim()});else{LC.msg='Paste a file path, a link or a server address first.';draw()}}
+ else if(k==='auto')lcSend({auto:true});
+ else if(k==='browse'){LC.msg='A file window is opening. If you don\u2019t see it, look behind this page.';draw();post('/setup/pickfile',{}).then(function(r){LC.msg=r.err||'';if(!r.err&&!r.none)pick.local.on=true;load()})}
+ else if(g('data-lcrm')!==null)lcSend({remove:+g('data-lcrm')});
+ else if(g('data-lcsrm')!==null)lcSend({removeServer:+g('data-lcsrm')});
+ else if(g('data-lcfound')!==null){var F=(A.filter(function(x){return x.kind==='local'})[0]||{}).local.found[+g('data-lcfound')];lcSend({value:F.base})}});
+function draw(){var h='';A.forEach(function(a){var p=pick[a.kind]=pick[a.kind]||{on:false,name:a.name,self:false};
+ h+='<div class="ai'+(p.on?' on':'')+'"><label class="top"><input type="checkbox" data-on="'+a.kind+'"'+(p.on?' checked':'')+'><span><b>'+esc(a.label)+'</b> <small>'+esc(a.maker)+' \u00B7 needs '+esc(a.sub)+'</small><div class="st">'+status(a)+'</div></span></label>'+
+ '<div class="more">'+(a.kind==='local'?localMore(a):!a.installed?'<button class="sm" data-get="'+a.kind+'">Get '+esc(a.label)+'</button> <small>Opens '+esc(a.maker)+'\u2019s own page. Download and install it there. This page finds it by itself and starts your sign-in.</small>'+(a.pkg?'<div style="margin-top:6px"><button class="sm ghost" data-install="'+a.kind+'"'+(a.working?' disabled':'')+'>Or install it for me</button> <small>Runs '+esc(a.maker)+'\u2019s own installer ('+esc(a.pkg)+').</small></div>':'')
+  :a.signedIn===false?'<button class="sm" data-signin="'+a.kind+'"'+(a.working?' disabled':'')+'>Sign in</button> <small>A small window opens and sends you to your browser.</small>':a.signedIn===null?'<button class="sm ghost" data-signin="'+a.kind+'"'+(a.working?' disabled':'')+'>Sign in</button> <small>Skip this if you already signed in to '+esc(a.label)+' on this computer.</small>':'')+
+ '<div style="margin-top:10px"><small>'+(a.kind==='local'&&a.local.count>1?'What do you want to call them? Each gets a number.':'What do you want to call it?')+'</small><input type="text" data-name="'+a.kind+'" maxlength="24" value="'+esc(p.name)+'"'+(p.self?' disabled':'')+'></div>'+
+ '<label><input type="checkbox" data-self="'+a.kind+'"'+(p.self?' checked':'')+'> Let it pick its own name</label></div></div>'});
+ var f=document.activeElement,fk=f&&f.getAttribute&&f.getAttribute('data-name'),pos=f&&f.selectionStart,lcF=f&&f.id==='lc-in';$('ais').innerHTML=h;if(lcF){var li=$('lc-in');if(li){li.focus();try{li.setSelectionRange(pos,pos)}catch(e){}}}if(fk){var n=document.querySelector('[data-name="'+fk+'"]');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}}
+function load(){fetch('/setup/state?k='+K).then(function(r){return r.json()}).then(function(s){var was=A;A=s.ais;A.forEach(function(a){var o=(was||[]).filter(function(x){return x.kind===a.kind})[0];if(o&&!o.installed&&a.installed&&pick[a.kind]&&a.signedIn!==true&&!SIGNED[a.kind]){SIGNED[a.kind]=1;pick[a.kind].on=true;$('msg').textContent='Found '+a.label+'. Finish signing in in the small window.';post('/setup/signin',{kind:a.kind})}});if(!$('you').value&&!$('you')._t&&s.you)$('you').value=s.you;$('work').textContent=s.work||'';A.forEach(function(a){if(!pick[a.kind])pick[a.kind]={on:a.installed&&a.signedIn===true,name:a.name,self:false}});draw()}).catch(function(){})}
+$('you').addEventListener('input',function(){$('you')._t=1});
+$('pg-ask').addEventListener('click',function(){PG='ask';drawP()});$('pg-check').addEventListener('click',function(){PG='check';drawP()});drawP();
+$('addf').addEventListener('click',function(){$('addf').disabled=true;$('msg').textContent='A folder window is opening. If you don\u2019t see it, look behind this page.';post('/setup/pick',{}).then(function(r){$('addf').disabled=false;$('msg').textContent='';addF(r)}).catch(function(){$('addf').disabled=false})});
+$('pastef').addEventListener('keydown',function(e){if(e.key!=='Enter')return;var v=$('pastef').value.trim();if(!v)return;post('/setup/folder',{dir:v,level:'change'}).then(function(r){if(!r.err)$('pastef').value='';addF(r)})});
+$('folds').addEventListener('click',function(e){var t=e.target,v;if((v=t.getAttribute('data-rm'))!==null){F.splice(+v,1);drawF()}else if((v=t.getAttribute('data-yes'))!==null){F[+v].yes=true;$('msg').textContent='';drawF()}else if((v=t.getAttribute('data-lv'))){v=v.split(':');var f=F[+v[0]],lv=v[1];if(f.level===lv)return;post('/setup/folder',{dir:f.dir,level:lv}).then(function(r){if(r.err){$('msg').textContent=r.err;return}$('msg').textContent='';if((r.sure||'')!==f.sure)f.yes=false;f.level=lv;f.sure=r.sure||'';f.warn=r.warn||'';drawF()})}});
+$('ais').addEventListener('change',function(e){var t=e.target,k;if((k=t.getAttribute('data-on'))){pick[k].on=t.checked;if(t.checked)getIt(k,true);draw()}else if((k=t.getAttribute('data-self'))){pick[k].self=t.checked;draw()}});
+$('ais').addEventListener('input',function(e){var k=e.target.getAttribute('data-name');if(k)pick[k].name=e.target.value});
+$('ais').addEventListener('click',function(e){var t=e.target,k;if((k=t.getAttribute('data-get'))){getIt(k,false)}else if((k=t.getAttribute('data-signin'))){post('/setup/signin',{kind:k}).then(function(r){$('msg').textContent=r.err||'';load()})}else if((k=t.getAttribute('data-install'))){post('/setup/install',{kind:k}).then(function(r){$('msg').textContent=r.err||'';load()})}});
+$('go').addEventListener('click',function(){if(busy)return;var you=$('you').value.trim(),L=A.map(function(a){var p=pick[a.kind];return {kind:a.kind,on:p.on,name:p.name,self:p.self}});
+ if(!you){$('msg').textContent='Type your name first.';$('you').focus();return}
+ var on=L.filter(function(x){return x.on});if(!on.length){$('msg').textContent='Check at least one AI.';return}
+ var ns=F.filter(function(f){return f.sure&&!f.yes});if(ns.length){$('msg').textContent='One folder still needs your yes or no: '+ns[0].dir;return}
+ var miss=A.filter(function(a){return pick[a.kind].on&&!a.installed});if(miss.length){$('msg').textContent=miss[0].label+' is not on this computer yet. Install it, or uncheck it for now.';return}
+ var out=A.filter(function(a){return pick[a.kind].on&&a.signedIn===false});if(out.length){$('msg').textContent=out[0].label+' is not signed in yet. Sign in, or uncheck it for now.';return}
+ busy=true;$('go').disabled=true;$('msg').textContent='Setting up your Room\u2026';
+ post('/setup/done',{storage:($('storef')||{}).value||'',you:you,ais:L,folders:F.map(function(f){return {dir:f.dir,level:f.level,sure:!!f.yes}}),programs:PG}).then(function(r){if(r.err){busy=false;$('go').disabled=false;$('msg').textContent=r.err;return}
+  var n=0,t=setInterval(function(){fetch('/events').then(function(x){if(x.ok){clearInterval(t);x.body&&x.body.cancel&&x.body.cancel();if(location.hash)location.reload();else location.href='/'}}).catch(function(){});if(++n>60){clearInterval(t);$('msg').textContent='The Room did not come back. Start it again and open this page.'}},1000)})});
+var SIGNED={},GOT={};
+// checking the box for an AI that is not on this computer opens its maker's page, once; the button opens it again
+function getIt(k,once){var a=(A||[]).filter(function(x){return x.kind===k})[0];if(!a||a.installed||!a.page||(once&&GOT[k]))return;GOT[k]=1;window.open(a.page,'_blank','noopener');$('msg').textContent=a.maker+'\u2019s page for '+a.label+' is open in a new tab. Install it there, then come back here.'}
+load();setInterval(load,3000);
+</script></body></html>
