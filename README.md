@@ -13,6 +13,8 @@ or free AIs that run on the PC itself.
 and the installer's SHA-256. This repository is the readable source, for people who want to
 see how it works, report a problem or suggest a change.
 
+**What the table did with one of the hardest puzzles we could find:** [the story, the counts, the pictures and everything we tried](entry/README.md).
+
 ![The Room, with a sample conversation](docs/room_table.png)
 
 ## Run it from the source
