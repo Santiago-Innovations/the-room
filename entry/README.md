@@ -76,13 +76,13 @@ One table is the start. A **Host Room** runs a project. **Helper Rooms** on othe
 | Helpers download a job's data files themselves, from official sources only | built, and on by default. Files a Host sends are taken only if the owner switches that on |
 | Scroll experiments as built-in kinds of work | planned |
 
-"Built" means it is in the program today. Linked Rooms have only been run on one PC so far. The hours limit, the downloads, the pass mark and the wanted share were added on December 29 and are the newest parts.
+"Built" means it is in the program today. So far, Rooms have only done jobs for each other on one PC. Between two PCs, only updates have passed. The hours limit, the downloads, the pass mark and the wanted share were added on December 29 and are the newest parts.
 
 **How the downloads stay safe.** The list of official sources comes with the Helper's own program: the Vesuvius Challenge's open data store, its data server and its Hugging Face page. A Host can not add to that list; only the Helper's owner can. The Host reads each file once to take its fingerprint, and the Helper's own download must match it. Only file types that hold plain data are accepted, because some model files can hide a program inside.
 
 Rooms that work as partners also share a job board. Each sees what the others are doing, what worked and what failed, so nobody does the same thing twice. A linked Room can tell yours something. It can not start a job on its own, approve one or change your files.
 
-**What we have run.** Our Room linked to a second Room with its own two local AIs, and sent it 56 pictures of a scroll with one question each. All 56 came back through the link and landed in one results file. The two small AIs disagreed on more than half, 31 of the 56, and the Room marked those "no agreement" instead of guessing. That is a test of the link and the honesty rule, not of how good small AIs are at reading scans. Both Rooms were on one PC. Between PCs the messages are the same and travel over a private, encrypted link (Tailscale). As built, a Room lets in computers on its owner's own account. Another person's account has to be added by the owner.
+**What we have run.** Our Room linked to a second Room with its own two local AIs, and sent it 56 pictures of a scroll with one question each. All 56 came back through the link and landed in one results file. The two small AIs disagreed on more than half, 31 of the 56, and the Room marked those "no agreement" instead of guessing. That is a test of the link and the honesty rule, not of how good small AIs are at reading scans. Both Rooms were on one PC. Between PCs the messages are the same and travel over a private, encrypted link (Tailscale). On December 30 we linked this PC and a laptop that way: four updates arrived, and the link held through a change of Wi-Fi. No job has run on the laptop yet. As built, a Room lets in computers on its owner's own account. Another person's account has to be added by the owner.
 
 **A piece made for sharing.** From the scroll work, also on one PC:
 
@@ -90,7 +90,7 @@ Rooms that work as partners also share a job board. Each sees what the others ar
 - **A clean second run.** A second mind solved the same piece from a clean copy in 34.6 seconds and got exactly the first one's answer.
 - **A checker.** It accepted the good piece, where 28 of the 19,377 points it kept were still wrong (99.86% right), and it rejected a piece that really was wrong.
 
-What we have **not** shown yet is the same exchange between two separate computers. That is the next step.
+What we have **not** shown yet is a job sent from one computer and done on another. That is the next step.
 
 ## Using it on your own problem
 
@@ -110,18 +110,18 @@ For another scroll team, step 1 is the folder with their scans, and the tools in
 
 ## What is not proven
 
-- It has never finished a run on a second computer.
+- It has never finished a job on a second computer.
 - Windows only so far.
 - The scrolls are the only large project we can show a full record for. "On anything" is how it is built, not something we have measured.
 - The lock that keeps a mind inside its folders has been checked for some of the AIs and not for all. The program's own README lists which.
-- Linked Rooms have passed work back and forth on one PC, not yet between two PCs.
+- Linked Rooms have passed work back and forth on one PC. Between two PCs only updates have passed so far, no work.
 - What an AI reads goes to the company that makes it, the same as pasting it into their app. Local AIs keep it on the PC.
 - We have not measured whether five minds beat one mind with the same hours. We can only show the record of what they caught.
 - **No scroll has been read at this table yet.** We found no readable writing on a new scroll so far. It made tools, maps and a long honest list.
 
 ## Pictures
 
-**1. The table at work on December 30, 2026.** The scroll pictures inside the message are covered.
+**1. The table.** The conversation in it is a sample, written for this picture.
 
 ![The Room's table with a person and five AIs in one thread](room_1_table.png)
 
@@ -133,7 +133,7 @@ For another scroll team, step 1 is the folder with their scans, and the tools in
 
 ![The steps of a blind check](room_3_blind.png)
 
-**4. Many rooms, one problem.** This one shows what the link is built for. We have run it between two Rooms on one PC, not yet between two PCs.
+**4. Many rooms, one problem.** This one shows what the link is built for. So far we have run jobs between two Rooms on one PC, and passed updates, not yet a job, between two PCs.
 
 ![A Host Room sending jobs to Helper Rooms](room_4_linked.png)
 
