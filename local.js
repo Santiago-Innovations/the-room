@@ -123,7 +123,7 @@ async function runLocal(seat, st, prompt, o) {
   const steer = o.steer || { q: [] }, taken = [];
   const drain = () => { if (!steer.q.length) return false; const t = steer.q.splice(0); taken.push(...t); const c = '[Said while you were working. This is the newest direction.]\n' + t.join('\n'), last = msgs[msgs.length - 1];
     if (last.role === 'user' && typeof last.content === 'string') last.content += '\n\n' + c; else msgs.push({ role: 'user', content: c }); return true; };
-  const tools = TOOLS.concat(o.web ? WEB.TOOLS : [], o.see ? [LOOK] : []);
+  const tools = o.bare ? [] : TOOLS.concat(o.web ? WEB.TOOLS : [], o.see ? [LOOK] : []);
   const ctl = new AbortController(); const kills = [() => ctl.abort()];
   o.running.set(seat.id, () => kills.forEach(k => { try { k(); } catch (e) {} }));
   const timer = setTimeout(() => ctl.abort(), o.timeoutMin * 60000);
@@ -133,7 +133,7 @@ async function runLocal(seat, st, prompt, o) {
       drain();
       const toolChars = JSON.stringify(tools).length; fit(msgs, toolChars, Math.floor((win - Math.min(4096, win * 0.22)) * per));
       const body = { model: seat.model, messages: msgs, stream: false, temperature: seat.temperature != null ? seat.temperature : 0.6 };
-      if (step < MAX_STEPS) { body.tools = tools; body.tool_choice = 'auto'; }
+      if (step < MAX_STEPS && tools.length) { body.tools = tools; body.tool_choice = 'auto'; }
       if (seat.thinking === 'off') body.chat_template_kwargs = { enable_thinking: false };
       const sc = new AbortController(); let j; steer.cut = () => sc.abort();
       try {

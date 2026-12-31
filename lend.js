@@ -17,7 +17,7 @@ module.exports = function makeLend(H) {   // H: { DATA, workDir, ai() -> {url, m
   const joined = first => { if (S.joined) { if (first) { S.on = true; save(); } return; } S.joined = 1; S.subs = S.team = true; if (first) S.on = true; save(); };
   let pc = null, pcAt = 0, mon = null, queue = [], got = [], cur = null, rest = 0, lastErr = '', power = '', turn = 0;
   // Written questions for the whole table run beside the queue: they are mostly thinking and searching, not this computer's power.
-  const TEAM = H.askTeam ? require('./teamq')({ DATA: H.DATA, dir: path.join(H.workDir, 'questions'), team: () => teamNow(), ask: (id, p, dir, stop) => H.askTeam(id, p, dir, stop, S.teamMail), secret: H.secret || (() => []), readFirst: () => S.teamRead, bytes: n => { S.down += n; }, room: () => left(), sys: H.sys || (() => {}), changed: () => H.changed(),
+  const TEAM = H.askTeam ? require('./teamq')({ DATA: H.DATA, dir: path.join(H.workDir, 'questions'), team: () => teamNow(), ask: (id, p, dir, stop, quick) => H.askTeam(id, p, dir, stop, S.teamMail, quick), dissent: () => !!(H.dissent && H.dissent()), smallVotes: () => !H.smallVotes || H.smallVotes(), secret: H.secret || (() => []), readFirst: () => S.teamRead, bytes: n => { S.down += n; }, room: () => left(), sys: H.sys || (() => {}), changed: () => H.changed(),
     done: g => { got.push(g); if (g.out) S.pieces++; save(); if (H.nudge) H.nudge(); } }) : null;
   const teamNow = () => !H.team ? [] : H.team().filter(a => a.own ? S.subs && S.asked < S.subsMax : S.gpu > 0);
   const teamCan = () => (S.on && S.team && TEAM && !TEAM.busy() ? teamNow().length : 0);
