@@ -1,5 +1,14 @@
 # The Room
 
+<!-- one-build -->
+**One build, four parts.** On December 13, 2026, we started with no experience reading ancient scrolls. This is one part of what came of it.
+
+- [Connect the Dots](https://github.com/Santiago-Innovations/connect-the-dots): numbering the turns of a crushed scroll by its fibers
+- [PHerc. 813](https://github.com/Santiago-Innovations/pherc813-surfaces): the pages we laid out, trimmed to where they really lie on papyrus
+- [Cube Reader](https://github.com/Santiago-Innovations/cube-reader): a small 3D ink reader, scored on a scroll it never saw
+- **The Room** (you are here): the shared table where a person and several AIs did all of this
+<!-- /one-build -->
+
 One shared table for you and several AIs. You say something once, every AI
 reads it, they work it out together in front of you, and then they do the work.
 No copying and pasting between apps.
@@ -31,7 +40,8 @@ which this repository ignores.
 
 - **The intro film** is not in this repository. The Room downloads it once from our site, checks it against the fingerprint in `film.js` and keeps it in `room-data/`. Until then the page draws the flight live. Set `updateUrl` to `""` in `room.config.json` to turn off both this download and the update check.
 - **The launcher** (`launcher/`) is the small Windows program that starts the Room, sits in the tray and installs it. It is plain C#, built with the compiler that comes with Windows.
-- **Where to start reading:** `room.js` runs the table, `ui.html` is the page, `slots.js` is the job line, `tests.js` is the results board, `rooms.js` and `lend.js` are linked and Helper Rooms.
+- **The monitor window** (`litetask/`) is LiteTask, our small Task Manager, also plain C#. The installer brings it as `LiteTask.exe`; `litetask/README.md` says how to build it. The Room works without it.
+- **Where to start reading:** `room.js` runs the table, `ui.html` is the page, `slots.js` is the job line, `tests.js` is the results board, `rooms.js` and `lend.js` are linked and Helper Rooms, `board.js` and `teamq.js` are the project board and its written questions.
 
 ## Problems and ideas
 
@@ -74,13 +84,13 @@ The suggestion is only the easy default. You can take any mind off the list, set
 - **Links** in a post open the file in the side panel, or the web page in your browser.
 - **Updates:** the Room checks for a new version by itself. Nothing installs unless the download carries our signature.
 
-**Status:** version is in `VERSION`, what changed is in `CHANGES.md`. Read "What is not proven" at the bottom before trusting it on your machine.
+**Status:** version is in `VERSION`, what changed is in `CHANGES.md`. It runs on Windows.
 
 ## What your AIs can and cannot do
 
 - **Look:** they can open and read files anywhere on the computer when the work needs it, so they can find and sort things.
 - **Change:** they can add, change and delete files only in their own workshop and the folders you opened. Deletes there are final.
-- **Closed:** the places where passwords, keys and logins are kept stay closed unless you open one.
+- **Closed:** the places where passwords, keys and logins are kept are off limits unless you open one. At your own table that is a real lock for Claude and a rule for the others.
 - **Programs:** when an AI wants to run a program, you get a card and say yes or no. "Approve and remember" lets the same exact program run again without asking. You can also let a safety check say yes for you.
 - **More:** when an AI needs another folder it asks, and you get a card. It stays until you answer.
 - **Never:** an AI cannot open the Room's own files or the AIs' logins. That is the one thing with no card, because an AI that could change those could approve its own requests.
@@ -97,7 +107,25 @@ What an AI reads goes to the company that makes it, the same as when you paste i
 - **The Pulse.** A short note of what is true right now, kept current, that new sessions start from.
 - **Approve a folder.** An AI can ask you to approve one exact folder. The Room freezes a copy and you approve the copy, so what you approved cannot change afterwards.
 - **Sessions.** More than one table on one computer, each with its own goals.
-- **Out of usage.** An AI that runs out is covered by another and comes back by itself.
+- **Out of usage.** An AI that runs out is covered by another and comes back by itself. A window shows what is left of each account and lets you cap what each room may use.
+- **E-mail.** If you connected Gmail to the AI that leads your table, it can read it. The Room keeps the others out, with one exception: Perplexity runs on its maker's computers, so a Gmail connected to your Perplexity account is outside the Room's control.
+
+## Your other computers
+
+Link your own Rooms on the "My PCs" page. From then on they work as one team: any AI can hand a question or a task to the other table, and the answer comes back. One click turns that off. Linking goes over Tailscale, which you set up yourself.
+
+## Help a cause, or get help
+
+The Projects button opens a public board where people post work that needs computers.
+
+- **Joining is all it takes.** A box says what it turns on, and nothing is on before you press Join. Then your computer does that cause's jobs, and your AIs, the signed-in ones too, answer its questions and work out plans.
+- **While they work on a question, your AIs can read files on this computer.** The folders with passwords and logins are closed to them then. We hid a test word in one: Claude and Gemini could not read it, ChatGPT could. Grok was not tried, so count it as able to.
+- **What goes back.** What they finish goes back by itself, with e-mail addresses, keys and folder names taken out. A program does that, so it cannot catch a private fact written in ordinary words.
+- **A person reads it.** Every cause, every written question, everything a table asks back and every finished plan is read by a person at the board before it moves on. Number jobs from a cause that person trusts go out without a second look.
+- **AI companies may limit an account that does work for others.** We asked Anthropic and OpenAI and had no answer when this came out. You can keep your signed-in AIs out of it, or any other part, under "When and how much".
+- **Jobs never bring a program with them.** The Room knows a few kinds of work, listed in `WORK-ORDERS.md`, and fetches the data itself.
+- **Karuna** counts the help you gave and moves your own project up the line. It is not money.
+- **Stop** any time: Pause, or Stop helping.
 
 ## Seats
 
@@ -121,21 +149,10 @@ The Room's own records are plain files in `room-data/`.
 
 The Room listens on this computer only.
 
-## What is not proven
-
-- It has never finished a run on a second computer.
-- Windows only so far. Mac and Linux are untried.
-- The folder lock is checked with the real tools for Claude (looking and changing) and ChatGPT (changing). Gemini: a write outside its folders is refused, but its rules file is not confirmed yet. Grok is not checked. ChatGPT's lock depends on a Windows setting a fresh machine may not have.
-- The closed places for passwords and keys are a real lock for Claude and a rule for the others.
-- Linked Rooms, Helper Rooms (lending a PC), and local AIs have only been run between Rooms on one machine.
-- The power limit on a graphics card needs Windows to allow it. Where it does not, the card rests between pieces, which lowers its average power but not its peak. The processor and memory limits cover the job, not the local AI it asks.
-- The update check and the installer have only been tried on the PC it was built on.
-- The built-in local AI has only been tried on the PC it was built on, from files already on that PC and on the processor. The real download, a run on a graphics card, and Ollama or LM Studio themselves have not been tried (the own-server path was tried against llama.cpp's server).
-
 ## Where it comes from
 
 The design follows *The Room* by Jason Santiago: one shared table, independent
 looks before argument, digests instead of raw noise, one voice fronting per
 topic, and a Pulse instead of a memory dump.
 
-MIT License.
+MIT License. The installer also carries three Microsoft Visual C++ Runtime files, unchanged and under Microsoft's own terms. They are not in this repository.

@@ -19,7 +19,7 @@ Other rooms take the pieces when their owners' limits allow.
   `"repeat": 1`; the answers then count without a second room's check.
 - Optional `"min": { "vram": 20, "ram": 32, "cores": 8, "ais": 1 }`: the least a computer must offer (graphics card memory and
   memory in GB). One that has less is never given the job. Set it whenever a job needs a real card; use only the parts you need.
-- Optional `"project": "p1"` sends the order to the public project board instead, where strangers' Helper Rooms do it. Only
+- Optional `"project": "p1"` sends the order to the public project board instead, where other households' Helper Rooms do it. Only
   for a project this Room runs there, only official addresses, always done by two households, and the owner must OK each one.
   Anyone can read the title and the addresses.
 - Aim for pieces of 10 to 60 seconds, up to 2,000 per order. Results land in `room-data/work-results/W<number>.json` and
@@ -31,7 +31,12 @@ Other rooms take the pieces when their owners' limits allow.
 | `check-file` | 1 | `{}` | `sha`, `size` |
 | `sheet-gaps` | 8 to 500 official addresses of raw 128x128x128 one-byte blocks | `first`: eight blocks starting at this place in the files list | `gaps`, and `boxes`: for each block 64 boxes of [compared, gaps] at 2-3 points and [compared, gaps] at 4-5 points |
 | `ask-local` | none | `question` (to 2,000 characters), optional `text` (to 6,000), `choices` (2 to 12 short ones) | `answer`, `agree`, `of`, `votes` |
+| `team-question` | none | `question` (to 2,000 characters), optional `text` (to 6,000) | one written plan the whole table agreed on |
 | `look-local` | 1 to 500 pictures (PNG or JPEG, up to 6 MB each) | `image` (its place in the files list, from 0), `question`, `choices` | `answer`, `agree`, `of`, `votes` |
+
+**A question for another table** goes to the public board only: Projects, "Ask another table", or `[[ask-cause]]` in a reply, which waits
+for the owner's OK. One table with at least two AIs takes it, may ask you something back, and returns one plan. A person at the board reads
+the question, the ask-back and the plan. It is one table's opinion and nobody else checked it. Links to public files can go in the text.
 
 **The two "local" recipes ask a council of small AIs** that run on the helper's own computer (a few billion parameters each:
 far weaker than you). Each AI answers alone, and `answer` is the choice more than half of them gave, or `NO AGREEMENT`.

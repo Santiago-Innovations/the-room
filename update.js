@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), zl
 
 const ADDRESS = 'https://santiago-innovations.com/the-room/updates/latest.json';
 const MAKER_KEY = 'MCowBQYDK2VwAyEAhFa5qFQJ+t5vB/CdPlZMwo+xQh8/jKrNLOgw/n2ivzs=';
-const EVERY_HOURS = 12, SAFE_PATH = /^[A-Za-z0-9._ -]+(\/[A-Za-z0-9._ -]+)*$/;
+const SAFE_PATH = /^[A-Za-z0-9._ -]+(\/[A-Za-z0-9._ -]+)*$/;
 
 const parts = v => String(v || '0').trim().split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
 const early = v => String(v || '').trim().includes('-');
@@ -35,8 +35,10 @@ module.exports = ({ appDir, root, cfg, restart, working, changed }) => {
     return binary ? Buffer.from(await res.arrayBuffer()) : res.text();
   }
 
-  async function check() {
-    if (!address) return status();
+  // quiet = the regular look every few minutes: it speaks up only when there is something new, never about a bad connection
+  async function check(quiet) {
+    if (!address || ['getting', 'restarting', 'waiting'].includes(state.state)) return status();
+    const was = state.state + state.latest;
     try {
       const m = JSON.parse(await get(address));
       state.checked = Date.now();
@@ -44,8 +46,8 @@ module.exports = ({ appDir, root, cfg, restart, working, changed }) => {
       if (!signed(m.version, m.sha256, m.sig, key)) return fail('The update notice is not signed by the maker, so it was ignored.');
       found = newer(m.version, version) ? m : null;
       Object.assign(state, { latest: m.version, notes: String(m.notes || '').slice(0, 600), state: found ? 'ready' : 'current', error: '' });
-      tell();
-    } catch (e) { fail(String(e.message || e)); }
+      if (!quiet || state.state + state.latest !== was) tell();
+    } catch (e) { if (!quiet) fail(String(e.message || e)); }
     return status();
   }
 
@@ -61,7 +63,10 @@ module.exports = ({ appDir, root, cfg, restart, working, changed }) => {
   async function apply() {
     if (!found) await check();
     if (!found) return { err: state.error || 'This is already the newest version.' };
-    if (working && working()) return { err: 'The table is working. Update when it is quiet.' };
+    if (working && working()) {   // it installs by itself as soon as the table is between answers
+      if (state.state !== 'waiting') { state.state = 'waiting'; tell(); const t = setInterval(() => { if (working()) return; clearInterval(t); state.state = 'ready'; apply(); }, 2000); t.unref(); }
+      return { ok: true, waiting: true, version: found.version };
+    }
     try {
       state.state = 'getting'; tell();
       const buffer = await get(new URL(found.bundle, address).href, true);
@@ -91,8 +96,8 @@ module.exports = ({ appDir, root, cfg, restart, working, changed }) => {
   function start() {
     setTimeout(settle, 45000).unref();
     if (!address) return;
-    setTimeout(check, 20000).unref();
-    setInterval(check, EVERY_HOURS * 3600000).unref();
+    setTimeout(() => check(true), 20000).unref();
+    setInterval(() => check(true), cfg.updateEveryMs || 5 * 60000).unref();
   }
 
   return { status, check, apply, start, newer };

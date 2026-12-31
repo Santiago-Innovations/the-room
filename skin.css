@@ -152,4 +152,22 @@ body.hasbd #center::before{opacity:.5;width:min(1180px,100%);filter:blur(28px)}
 #planet text{font:10px var(--mono);letter-spacing:.2em;fill:rgba(190,220,255,.35);text-anchor:middle;text-transform:uppercase}
 #planet .tp{opacity:0;transform-box:fill-box;transform-origin:50% 100%}#planet .landed .tp{animation:tpin 1.3s ease-out 1s 1 both}#planet .tpout .tp{animation:tpin 1s ease-out 1 both}@keyframes tpin{0%{opacity:0;transform:scaleX(.2)}18%{opacity:1;transform:scaleX(1.6)}60%{opacity:.7;transform:scaleX(.8)}100%{opacity:0;transform:scaleX(.1)}}
 #planet .who{opacity:0;transition:opacity .5s}#planet .landed .who{opacity:1;transition:opacity 1.6s 1.4s}
+/* claiming a plot */
+#planet text{transition:opacity 1.2s}#planet .plot{transition:none}
+#planet .zap .tp{animation:tpin 1.3s ease-out 1 both}
+#planet .site .man{opacity:0;transition:opacity .5s,transform .8s ease-in-out}#planet .site .man.in{opacity:1}
+#planet .site .arm{transform-box:fill-box;transform-origin:0% 100%}#planet .site .work .arm{animation:phammer .38s ease-in-out infinite alternate}@keyframes phammer{from{transform:rotate(-38deg)}to{transform:rotate(26deg)}}
+#planet .site .work .hop{animation:phop .38s ease-in-out infinite alternate}@keyframes phop{to{transform:translateY(-1.6px)}}
+#planet .site .plant{transform-box:fill-box;transform-origin:50% 100%;animation:pplant .9s cubic-bezier(.2,1.5,.4,1) both}@keyframes pplant{from{transform:translateY(-26px) scaleY(.4);opacity:0}60%{opacity:1}to{transform:none;opacity:1}}
+#planet .piece{opacity:0;transform-box:fill-box;transform-origin:50% 100%}#planet .piece.up{opacity:1;animation:prise .55s cubic-bezier(.2,1.5,.4,1) both}@keyframes prise{from{transform:scale(.7,0);opacity:0}to{transform:none;opacity:1}}
+#planet .dust{fill:#d9cdb4;animation:pdust .85s ease-out both;transform-box:fill-box;transform-origin:50% 100%}@keyframes pdust{from{opacity:.75;transform:scale(.5)}to{opacity:0;transform:translateY(-6px) scale(1.7)}}
+#planetagain{position:fixed;left:58px;bottom:6px;z-index:40;font:11px system-ui;padding:3px 9px;border-radius:10px;border:1px solid rgba(140,200,230,.25);background:rgba(8,14,24,.55);color:#9ab;opacity:.45;cursor:pointer;width:auto;height:auto}#planetagain:hover{opacity:1}
+/* a chosen name stays on its craft */
+.ufo.hasname i{opacity:.8;transition:opacity .8s}.ufo.fresh i{opacity:1;animation:pname 1.6s cubic-bezier(.2,1.4,.4,1) both}@keyframes pname{from{opacity:0;transform:translateX(-50%) translateY(10px) scale(.4)}45%{opacity:1;transform:translateX(-50%) translateY(-4px) scale(1.7)}to{transform:translateX(-50%) scale(1)}}
+#planet .fresh text{fill:#eafcff;animation:pplot 1.6s ease-out both}@keyframes pplot{from{opacity:0;letter-spacing:1.2em}40%{opacity:1}to{letter-spacing:.2em}}
 
+/* an AI's own craft: same glow, beam, name and flare as the first saucers */
+.ufo.own,.ufo.own:hover{background:none;box-shadow:none;border-radius:8px;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--ai) 60%,transparent)) drop-shadow(0 7px 12px color-mix(in srgb,var(--ai) 28%,transparent))}.ufo.own:hover{filter:brightness(1.35) drop-shadow(0 0 7px var(--ai))}.ufo.own:before{display:none}.ufo.own:after{left:calc(50% - 8px);right:auto;width:16px;top:calc(100% - 3px);z-index:-1}.ufo.own>svg{display:block;width:100%;height:100%;overflow:visible;stroke:none;pointer-events:none}.ufo.own.flare{filter:brightness(2.2) drop-shadow(0 0 14px var(--ai))}
+#ufoagain{position:fixed;left:148px;bottom:6px;z-index:40;font:11px system-ui;padding:3px 9px;border-radius:10px;border:1px solid rgba(140,200,230,.25);background:rgba(8,14,24,.55);color:#9ab;opacity:.45;cursor:pointer;width:auto;height:auto}#ufoagain:hover{opacity:1}
+#planet .kite2{animation:kfly2 7s ease-in-out infinite;transform-box:view-box;transform-origin:-56px -75px}@keyframes kfly2{0%,100%{transform:rotate(-2deg)}35%{transform:rotate(5deg)}70%{transform:rotate(-5deg)}}
+#planet svg{overflow:visible}

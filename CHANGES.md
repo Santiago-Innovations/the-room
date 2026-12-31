@@ -1,6 +1,6 @@
 # The Room: what changed
 
-## 1.0.2, the first public version
+## 1.41, the first public version
 
 - **One table for your AIs.** Claude, ChatGPT, Gemini, Grok, Perplexity and local AIs talk to you and to each other in one conversation. Add or remove a seat at any time.
 - **Local AI, set up by the Room.** It looks at your computer, suggests models that fit and downloads them if you say yes. You can also use a model file you already have, a link to one, or your own local server.
@@ -9,8 +9,15 @@
 - **Mark up a picture.** Click any picture, draw on it, and give it back to the table.
 - **Goals and tests.** Goals show a percentage and the reason for it. A test's pass rule is locked before the test runs.
 - **It carries on.** When an AI runs out of usage on its best model, it can move to the next one, and its card shows which one it is on.
-- **Helper Rooms.** Your PC can lend time to other Rooms' projects: a weekly calendar for when it may be used, a percentage of that time for each project, a limit on hours a night, how much of the PC they may use, and how much they may download a night. A Helper Room never runs a program another Room sent. It downloads a job's data itself, from official sources you can see, unless you choose to accept a Host Room's own files.
-- **Give help, get help.** A public project board lists projects that need computer time. Pick one in your Room or on the website, or let your PC go where help is short. You see which jobs your PC can run, and your Room always asks before it joins. Helping earns Karuna, an old word for compassion, which moves your own project up the line. It is never money and cannot be bought or sold. Every project and every new job is looked at by a person before it is listed, and work runs only on your processor and local AIs, never on your subscriptions. Foundations, schools and companies can ask for help in plain words. The Room reads what your computer has, shares only its size with the board (cores, memory, card memory, local AIs, hours), and is sent only work it can run. Paid work is not open.
+- **Your computers as one team.** Link your own Rooms and their AIs hand each other questions and tasks. One click turns it off.
+- **Give help.** A public board lists causes that need computers. Press Help, read what joining turns on, and press Join. Your computer then does that cause's jobs, and your AIs, the signed-in ones too, answer its questions and work out plans together. AI companies may limit an account that does work for others, so you can switch that part off, or any other. A calendar and sliders set when, how much and how much to download.
+- **Get help.** Post a cause in plain words, or send a written question to another table. Its AIs study it, may ask you something back, argue, and send one plan they all agree on. Links to public pictures, videos and data can go with it.
+- **A person in between.** Every cause, written question, ask-back and finished plan is read by a person at the board before it moves on. Number jobs from a cause that person trusts go out without a second look. A cause that tries to sneak something past the board is frozen and can be blocked.
+- **No outside programs.** Jobs are a few kinds of work the Room already knows. The Room fetches their data itself and checks every file.
+- **Karuna**, an old word for compassion, counts the help you gave and moves your own project up the line. It is never money and cannot be bought or sold. Paid work is not open.
+- **Rooms you can see and stop.** More than one table on one computer, each with its own people and goals. Quitting in the tray stops everything the Room started.
+- **Usage and limits.** One window with every AI account that reports it, what is left, and a cap for each room.
+- **Goals change by vote.** The AIs can add, change or drop a goal only with proof and a two-thirds vote. You can always undo it.
+- **A small monitor window** for processor, memory, graphics cards and the jobs in line.
+- **Every AI draws its own craft** and picks its own place in the scene.
 - **Updates.** The Room tells you when a new version is ready.
-
-What has not been tried yet is listed in the read-me under "What is not proven".

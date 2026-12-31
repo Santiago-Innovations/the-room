@@ -39,9 +39,9 @@ static class TheRoom
 
         bool first;
         Mutex one = new Mutex(true, Name(root), out first);
-        if (!first) { OpenPage(); return; }
+        if (!first) { if (!quiet) OpenPage(); return; }
 
-        foreach (string d in new[] { "room-data", @"work\jobs", @"homes\claude", @"homes\codex", "tools" })
+        foreach (string d in File.Exists(Path.Combine(root, "launcher.txt")) ? new[] { "room-data" } : new[] { "room-data", @"work\jobs", @"homes\claude", @"homes\codex", "tools" })
             Directory.CreateDirectory(Path.Combine(root, d));
 
         tray = new NotifyIcon();
@@ -98,6 +98,21 @@ static class TheRoom
         info.EnvironmentVariables["ROOM_WORK"] = Path.Combine(root, "work");
         info.EnvironmentVariables["ROOM_JOBS"] = Path.Combine(root, "work", "jobs");
         info.EnvironmentVariables["ROOM_LAUNCHER"] = "1";
+        // a Room that is not laid out like an installed one says where its parts are: node=, script=, path= (put in front of PATH), and any other NAME=value for its surroundings
+        string own = Path.Combine(root, "launcher.txt");
+        if (File.Exists(own))
+        {
+            foreach (string gone in new[] { "npm_config_prefix", "npm_config_cache", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "ROOM_WORK", "ROOM_JOBS" }) info.EnvironmentVariables.Remove(gone);
+            foreach (string line in File.ReadAllLines(own))
+            {
+                int at = line.IndexOf('='); if (at < 1 || line.StartsWith("#")) continue;
+                string k = line.Substring(0, at).Trim(), v = line.Substring(at + 1).Trim();
+                if (k == "node") info.FileName = v;
+                else if (k == "script") info.Arguments = "--no-warnings \"" + v + "\"";
+                else if (k == "path") info.EnvironmentVariables["PATH"] = v + ";" + Environment.GetEnvironmentVariable("PATH");
+                else info.EnvironmentVariables[k] = v;
+            }
+        }
         info.EnvironmentVariables.Remove("CLAUDECODE");
         node = new Process();
         node.StartInfo = info;
@@ -178,8 +193,10 @@ static class TheRoom
     static void Quit()
     {
         quitting = true;
-        try { if (node != null && !node.HasExited) node.Kill(); } catch { }
         if (tray != null) tray.Visible = false;
+        // ask it to stop cleanly first: it cuts off whoever is working, and stops its jobs, its local AIs and every other room it started
+        try { if (node != null && !node.HasExited) { File.WriteAllText(Path.Combine(root, "room-data", "stop.txt"), "now"); node.WaitForExit(40000); } } catch { }
+        try { if (node != null && !node.HasExited) node.Kill(); } catch { }
         Application.Exit();
     }
 

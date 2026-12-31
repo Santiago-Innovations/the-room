@@ -2,54 +2,83 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Welcome to The Room</title>
 <style>
-:root{--bg:#0f1115;--panel:#171b23;--line:#2a303c;--text:#e6e8ee;--muted:#9aa0aa;--go:#5b9bff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,Segoe UI,sans-serif;display:flex;justify-content:center;padding:36px 16px 60px}
-main{width:100%;max-width:640px}h1{font-size:27px;margin:0 0 4px}p.lead{color:var(--muted);margin:0 0 26px}
-h2{font-size:15px;letter-spacing:.02em;margin:26px 0 8px}small{color:var(--muted)}
-input[type=text]{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
-input[type=text]:focus{outline:2px solid var(--go);border-color:transparent}
-.ai{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:9px 0}
-.ai.on{border-color:#3d5a8f}.ai .top{display:flex;gap:11px;align-items:flex-start;cursor:pointer}
-.ai .top input{width:20px;height:20px;margin-top:3px;accent-color:var(--go)}.ai b{font-size:16px}
-.ai .st{font-size:13px;margin-top:2px}.ok{color:#2fbf8f}.warn{color:#f2c14e}.bad{color:#e06c6c}
-.ai .more{margin:11px 0 0 31px;display:none}.ai.on .more{display:block}
-.ai .more label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);margin-top:8px;cursor:pointer}
-.ai .more label input{accent-color:var(--go)}
-button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#222834;color:var(--text);padding:8px 14px;cursor:pointer}
-button.sm{font-size:13px;padding:5px 11px;margin-top:8px}
-button.sm.ghost{background:transparent;border:1px solid currentColor;color:inherit;opacity:.75}button.go{background:var(--go);border-color:var(--go);color:#fff;font-weight:600;padding:13px 22px;font-size:17px;margin-top:26px}
-.fold{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:9px 0}.fold .p{font-family:Consolas,monospace;font-size:13px;color:var(--muted);word-break:break-all}.fold .d{font-size:14px;margin-top:5px}.fold.off{border-style:dashed}
-.fold .row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.fold .x{font-size:13px;padding:3px 9px}.lv{display:flex;gap:8px;margin-top:10px}.lv button{flex:1;font-size:14px;padding:7px 8px}.lv button.sel{background:#243556;border-color:var(--go);color:#fff;font-weight:600}
-.fold .w{font-size:13px;color:#f2c14e;margin-top:6px}#addrow{display:flex;gap:8px;margin:9px 0;flex-wrap:wrap}#addrow input{flex:1;min-width:220px;font-size:14px;padding:8px 10px}details{margin-top:10px;font-size:14px;color:var(--muted)}details summary{cursor:pointer}details li{margin:5px 0}
-button:disabled{opacity:.45;cursor:default}#msg{color:var(--warn);min-height:22px;margin-top:10px;color:#f2c14e}
-</style></head><body><main>
-<h1>Welcome to The Room</h1>
-<p class="lead">One table where your AIs work together. Three quick things, then you are in.</p>
-<h2>What should they call you?</h2>
-<input type="text" id="you" maxlength="30" placeholder="Your first name" autocomplete="off">
-<h2>Which AIs do you have a subscription for?</h2>
-<small>Check the ones you pay for. Name each one, or let it pick its own name.</small>
-<div id="ais"></div>
-<h2>What can your AIs change on this computer?</h2>
-<small>They can look around to find things. They can only change what you list here. You can add or remove folders any time in the Room.</small>
+:root{--text:#e8f0ff;--muted:#93a0b8;--dim:#6c7a95;--line:rgba(160,200,255,.14);--go:#5b9bff;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;--ease:cubic-bezier(.2,.8,.2,1);color-scheme:dark}
+*{box-sizing:border-box}html{background:#04060b}body{margin:0;min-height:100vh;color:var(--text);font:300 16px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-2}body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90% 80% at 50% 42%,rgba(4,6,11,.05),rgba(4,6,11,.5) 100%)}
+b{font-weight:600}small{color:var(--muted);font-size:13.5px}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 30px}
+.brand{display:flex;align-items:center;gap:12px;font:600 13px var(--mono);letter-spacing:.3em;text-transform:uppercase}.brand span{display:flex}.brand i{width:16px;height:16px;border-radius:50%;mix-blend-mode:screen}.brand i+i{margin-left:-7px}
+#ver{font:11px var(--mono);letter-spacing:.08em;color:var(--dim)}
+main{width:100%;max-width:1000px;margin:0 auto;padding:3vh 24px 160px;flex:1}
+h1{font-size:clamp(34px,5vw,54px);font-weight:200;letter-spacing:-.02em;line-height:1.1;margin:0 0 10px;text-align:center}
+p.lead{color:#b3c0d8;font-size:18px;text-align:center;margin:0 auto 34px;max-width:620px}
+.step{display:none}.step.on{display:block;animation:in .55s var(--ease)}@keyframes in{from{opacity:0;transform:translateY(16px)}}
+.step.first.on{padding-top:13vh}.narrow{max-width:680px;margin:0 auto}
+input[type=text]{width:100%;background:rgba(5,9,18,.6);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit;transition:border-color .2s,box-shadow .2s}
+input[type=text]:focus{outline:0;border-color:var(--c,var(--go));box-shadow:0 0 0 4px color-mix(in srgb,var(--c,var(--go)) 20%,transparent)}
+#you{font-size:28px;font-weight:300;text-align:center;padding:18px;border-radius:18px;max-width:460px;display:block;margin:0 auto}
+button{font:inherit;font-weight:500;border-radius:12px;border:1px solid var(--line);background:rgba(150,190,255,.08);color:var(--text);padding:9px 16px;cursor:pointer;transition:background .2s,border-color .2s,transform .2s,box-shadow .2s}
+button:hover:not(:disabled){background:rgba(150,190,255,.16)}button:focus-visible{outline:2px solid var(--go);outline-offset:3px}button:disabled{opacity:.45;cursor:default}
+button.sm{font-size:14px;padding:8px 15px}button.sm.ghost{background:transparent;color:#c3cfe4;font-weight:400}
+.panel button.main{background:var(--c);border-color:transparent;color:#05080f;font-weight:600;box-shadow:0 6px 26px -8px var(--c)}.panel button.main:hover:not(:disabled){background:color-mix(in srgb,var(--c) 85%,#fff)}
+select{background:#0b1220;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;font-size:14px}
+/* the ships: dark until picked, lit in their color, beam on when ready */
+#fleet{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:26px}
+.tile{--c:#8aa;position:relative;padding:14px 8px;border-radius:18px;text-align:center;background:rgba(10,15,27,.62);border:1px solid rgba(160,200,255,.09);overflow:hidden;min-height:176px;display:flex;flex-direction:column;align-items:center}
+.tile svg{width:100%;max-width:128px;height:96px;overflow:visible;animation:bob 6s ease-in-out infinite;animation-delay:var(--d);filter:saturate(.75) brightness(.55);opacity:.9;transition:filter .5s,opacity .5s}@keyframes bob{50%{transform:translateY(-5px)}}
+.tile .beam,.tile .glow{opacity:0;transition:opacity .7s}.tile:hover svg,.tile.on svg{filter:none;opacity:1}.tile.on .glow,.tile.on.ready .beam{opacity:1}
+.tile.on{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 15%,rgba(10,15,27,.5)),rgba(10,15,27,.45));border-color:color-mix(in srgb,var(--c) 58%,transparent);box-shadow:0 14px 44px -20px var(--c)}
+.tile:hover:not(:disabled){transform:translateY(-2px);background:rgba(20,28,46,.5)}.tile.on:hover:not(:disabled){background:linear-gradient(180deg,color-mix(in srgb,var(--c) 22%,rgba(10,15,27,.5)),rgba(10,15,27,.45))}
+.tile b{font-size:15px;color:#cfd9ec}.tile.on b{color:#fff}.tile em{font:normal 12.5px/1.35 "Segoe UI",sans-serif;color:var(--muted);margin-top:2px}.tile.ready em{color:#4fd8a8}.tile.trouble em{color:#ff8f8f}.tile.busy em{color:#f2c97c}
+.tile .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--c);transition:width .6s}
+.panel{--c:#5b9bff;position:relative;border-radius:6px 20px 20px 20px;padding:18px 22px 20px;margin:14px 0;background:linear-gradient(135deg,color-mix(in srgb,var(--c) 14%,transparent),rgba(150,190,255,.025) 55%,color-mix(in srgb,var(--c) 6%,transparent)),rgba(9,13,23,.84);border:1px solid color-mix(in srgb,var(--c) 26%,rgba(160,200,255,.1))}
+.panel .who{font:600 11.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--c);display:flex;align-items:center;gap:10px}.panel .who:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 12px var(--c)}
+.panel .st{font:400 14px "Segoe UI",sans-serif;margin-left:auto;letter-spacing:0;text-transform:none}
+.panel .cols{display:grid;grid-template-columns:1.35fr 1fr;gap:26px;margin-top:14px}.panel .cols.one{grid-template-columns:minmax(0,420px)}
+.panel label.self{display:flex;gap:9px;align-items:center;font-size:14px;color:var(--muted);margin-top:10px;cursor:pointer}.panel label.self input{accent-color:var(--c);width:16px;height:16px}
+.panel .cap{display:block;font-size:13.5px;color:var(--muted);margin-bottom:6px}
+.ok{color:#4fd8a8}.warn{color:#f2c97c}.bad{color:#ff8f8f}
+.cmdl code{display:block;background:rgba(2,4,9,.7);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px var(--mono);overflow-x:auto;user-select:all;margin:8px 0}
+.fold{background:rgba(9,13,23,.84);border:1px solid var(--line);border-radius:18px;padding:16px 20px;margin:12px 0}.fold .p{font:13px var(--mono);color:var(--muted);word-break:break-all;margin-top:2px}.fold .d{font-size:15px;margin-top:6px;color:#c3cfe4}.fold.off{border-style:dashed;background:rgba(9,13,23,.76)}
+.fold .row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.fold .x{font-size:13px;padding:4px 11px}.fold .w{font-size:14px;color:#f2c97c;margin-top:6px}
+.lv{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lv button{padding:20px 16px;font-size:16px;border-radius:16px;background:rgba(14,20,36,.7)}.lv button.sel{background:rgba(50,90,160,.5);border-color:var(--go);box-shadow:0 12px 40px -20px var(--go)}
+#addrow{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}#addrow input{flex:1;min-width:220px}
+details{margin-top:14px;font-size:14.5px;color:var(--muted)}details summary{cursor:pointer}details li{margin:7px 0}
+#upd{display:none;background:rgba(40,30,10,.85);border:1px solid #e8b04a;border-radius:14px;padding:12px 18px;margin:0 auto 22px;max-width:680px;font-size:15px;align-items:center;justify-content:space-between;gap:14px}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:34px 24px 24px;background:linear-gradient(180deg,transparent,rgba(4,6,11,.95) 42%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:5}
+#bar .in{width:100%;max-width:952px;display:flex;align-items:center;justify-content:space-between;gap:16px}#bar .side{width:210px}#bar .side:last-child{text-align:right}
+#dots{display:flex;gap:22px}#dots button{background:none;border:0;padding:4px 0;font-size:13px;font-weight:400;color:var(--dim);display:flex;align-items:center;gap:8px;opacity:1}#dots button:before{content:"";width:8px;height:8px;border-radius:50%;border:1px solid currentColor}#dots button.done{color:var(--muted)}#dots button.done:before{background:currentColor}#dots button.now{color:#fff}#dots button.now:before{background:var(--go);border-color:var(--go);box-shadow:0 0 14px var(--go)}
+button.go{background:#eef4ff;border-color:transparent;color:#0a1020;font-weight:600;padding:13px 26px;font-size:16px;border-radius:14px;box-shadow:0 0 44px -10px rgba(140,190,255,.7)}button.go:hover:not(:disabled){background:#fff;transform:translateY(-1px)}#back{background:none;border:0;color:var(--muted)}
+#msg{min-height:24px;color:#f2c97c;font-size:15px;text-align:center}
+main,header,#bar .in{transition:opacity 1s}body.leave main,body.leave header,body.leave #bar .in{opacity:.25}
+@media (max-width:820px){#fleet{grid-template-columns:repeat(3,1fr)}.panel .cols{grid-template-columns:1fr;gap:16px}#dots button{font-size:0;gap:0}#bar .side{width:auto}header{padding:16px 20px}}
+@media (max-width:460px){.lv{grid-template-columns:1fr}.tile{min-height:160px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><canvas id="sky" aria-hidden="true"></canvas>
+<header><div class="brand"><span><i style="background:#e08a5b"></i><i style="background:#2fbf8f"></i><i style="background:#5b9bff"></i></span>The Room</div><span id="ver"></span></header>
+<main><div id="upd"></div>
+<section class="step first" data-t="You"><h1>Welcome to The Room</h1><p class="lead">One table where your AIs work together.<br>First, what should they call you?</p>
+<input type="text" id="you" maxlength="30" placeholder="Your first name" aria-label="Your first name" autocomplete="off"></section>
+<section class="step" data-t="Your AIs"><h1>Who is at your table?</h1><p class="lead">Pick the ones you have a subscription for. Local AI needs no account and runs on this computer.</p>
+<div id="fleet"></div><div id="leadw" class="narrow" style="display:none;margin:0 auto 14px;text-align:center"></div><div id="ais"></div></section>
+<section class="step" data-t="Your files"><h1>What can they change?</h1><p class="lead">They can look around to find things. They can only change what you list here, and you can edit this list any time.</p><div class="narrow">
 <div class="fold"><b>Their own workshop</b><div class="p" id="work"></div><div class="d">A new, empty folder made just for them. They can make, change and delete anything in it. Nothing of yours is in there.</div></div>
 <div id="folds"></div>
 <div id="addrow"><button id="addf">+ Add a folder of yours</button><input type="text" id="pastef" placeholder="or paste a folder path here and press Enter" autocomplete="off"></div>
-<div class="fold"><b>Where finished work is kept</b><div class="d">Your AIs clean up behind themselves. They delete their scratch files, and finished results they no longer open every day are moved here and written into a list, so the drive they work on never fills up. A bigger, slower drive is fine. Leave it empty and they will ask you where things can go.</div><input type="text" id="storef" placeholder="paste a folder path, for example D:\Room storage" autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:8px"></div>
-<div class="fold off"><b>Everything else on this computer</b><div class="d"><b>They can look, not touch.</b> They can open and read files anywhere when the work needs it, but they can't change or delete anything outside the folders above. The places where passwords and keys are kept stay closed. When an AI needs more, it asks, and you get a card to say yes or no.</div></div>
-<h2>When an AI wants to run a program</h2>
-<small>A program is not a file edit. It runs with <b>your</b> full access to this computer, not just the folders above. So each one waits for a yes.</small>
-<div class="fold"><div class="lv" style="margin-top:0"><button id="pg-ask" class="sel">I say yes or no every time</button><button id="pg-check">A safety check may say yes for me</button></div><div class="d" id="pg-d"></div></div>
+<div class="fold"><b>Where finished work is kept</b> <small>optional</small><div class="d">Your AIs clean up behind themselves. They delete their scratch files, and finished results they no longer open every day are moved here and written into a list, so the drive they work on never fills up. A bigger, slower drive is fine. Leave it empty and they will ask you.</div><input type="text" id="storef" placeholder="paste a folder path, for example D:\Room storage" autocomplete="off" style="margin-top:10px"></div>
+<div class="fold off"><b>Everything else on this computer</b><div class="d"><b>They can look, not touch.</b> They can open and read files anywhere when the work needs it, but they can't change or delete anything outside the folders above. The places where passwords and keys are kept stay closed. When an AI needs more, it asks, and you get a card to say yes or no.</div></div></div></section>
+<section class="step" data-t="Your say"><h1>Who says yes to programs?</h1><p class="lead">A program is not a file edit. It runs with <b>your</b> full access to this computer, not just the folders you listed. So each one waits for a yes.</p><div class="narrow">
+<div class="lv"><button id="pg-ask" class="sel">I say yes or no every time</button><button id="pg-check">A safety check may say yes for me</button></div><div class="fold"><div class="d" id="pg-d" style="margin:0"></div></div>
 <details><summary>How sure is that?</summary><ul>
-<li><b>Changing and deleting is locked.</b> Each AI is started with only the folders above unlocked, so it can't change or delete a file anywhere else.</li>
+<li><b>Changing and deleting is locked.</b> Each AI is started with only the folders you listed unlocked, so it can't change or delete a file anywhere else.</li>
 <li><b>Looking is open on purpose,</b> so they can find and sort your files. The places where passwords and keys are kept are closed. For Claude that is a lock. For the others it is a rule they follow, not a lock.</li>
 <li><b>What an AI reads goes to the company that makes it,</b> the same as when you paste it into their app.</li>
 <li><b>Programs are the one door past the folder lock.</b> That is why each one needs a yes. Read what it will run before you click.</li>
 <li><b>Deletes are final.</b> The Room keeps no undo for your folders. Keep a copy of anything you can't lose.</li>
-</ul></details>
-<button class="go" id="go">Open my Room</button>
-<div id="msg"></div>
-</main><script>
+</ul></details></div></section>
+</main>
+<div id="bar"><div id="msg" role="status"></div><div class="in"><div class="side"><button id="back">Back</button></div><div id="dots"></div><div class="side"><button class="go" id="next">Next</button><button class="go" id="go" style="display:none">Open my Room</button></div></div></div>
+<script>
 var K='__TOKEN__',A=[],pick={},busy=false,F=[],PG='ask';
 var PGT={ask:'<b>Safest.</b> You see exactly what it wants to run and click Approve or No. Nothing runs while you are away.',check:'If you don\u2019t answer in 5 seconds, a separate Claude with no tools reads the program and decides. Anything that deletes folders, sends files off this computer, or changes Windows always waits for you. Needs Claude at your table.'};
 function drawP(){$('pg-ask').className=PG==='ask'?'sel':'';$('pg-check').className=PG==='check'?'sel':'';$('pg-d').innerHTML=PGT[PG]}
@@ -72,7 +101,7 @@ function localMore(a){var L=a.local,h='',n=L.count;
  (L.servers||[]).forEach(function(s,i){h+='<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.07)"><div style="flex:1;min-width:0"><b>Your server</b> <small>'+esc(s.base)+'</small></div>'+(s.models.length>1?'<select data-lcsm="'+i+'">'+s.models.map(function(m){return '<option'+(m===s.model?' selected':'')+'>'+esc(m)+'</option>'}).join('')+'</select>':'<small>'+esc(s.model)+'</small>')+'<button class="sm ghost" data-lcsrm="'+i+'" title="Take it off the list">\u00D7</button></div>'});
  h+='</div>';
  if(n<2)h+='<div style="margin-top:6px;font-size:13px;color:#f2c97c">'+(n?'One mind works, but a second one catches what the first one misses. ':'The list is empty. ')+'Add one below, or set a model to 2 minds.</div>';
- if(L.minds.length&&!L.ready)h+='<div style="margin-top:8px"><button class="sm" data-install="local"'+(a.working?' disabled':'')+'>'+(L.err?'Try again':'Get '+(n===1?'it':'them')+'</button>')+'</div>';
+ if(L.minds.length&&!L.ready)h+='<div style="margin-top:8px"><button class="main" data-install="local"'+(a.working?' disabled':'')+'>'+(L.err?'Try again':'Get '+(n===1?'it':'them')+'</button>')+'</div>';
  if(L.busy)h+='<div style="margin-top:8px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden"><div style="height:100%;width:'+(L.pct|0)+'%;background:#9d8cf2"></div></div>';
  h+='<details id="lc-d" style="margin-top:10px"'+(LC.open?' open':'')+'><summary style="cursor:pointer;color:var(--muted);font-size:13px">Add another, or use one you already have</summary><div style="margin-top:8px">';
  (L.found||[]).forEach(function(f,i){h+='<div style="margin-bottom:6px"><button class="sm ghost" data-lcfound="'+i+'">Add '+esc(f.name)+'</button> <small>Found on this computer with '+f.models.length+' model'+(f.models.length===1?'':'s')+'.</small></div>'});
@@ -91,37 +120,74 @@ document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target&&e.
 document.addEventListener('click',function(e){var t=e.target,g=function(k){return t&&t.getAttribute&&t.getAttribute(k)},k=g('data-lc');
  if(k==='use'){if(LC.val.trim())lcSend({value:LC.val.trim()});else{LC.msg='Paste a file path, a link or a server address first.';draw()}}
  else if(k==='auto')lcSend({auto:true});
- else if(k==='browse'){LC.msg='A file window is opening. If you don\u2019t see it, look behind this page.';draw();post('/setup/pickfile',{}).then(function(r){LC.msg=r.err||'';if(!r.err&&!r.none)pick.local.on=true;load()})}
+ else if(k==='browse'){LC.msg='A file window is opening.';draw();post('/setup/pickfile',{}).then(function(r){LC.msg=r.err||'';if(!r.err&&!r.none)pick.local.on=true;load()})}
  else if(g('data-lcrm')!==null)lcSend({remove:+g('data-lcrm')});
  else if(g('data-lcsrm')!==null)lcSend({removeServer:+g('data-lcsrm')});
  else if(g('data-lcfound')!==null){var F=(A.filter(function(x){return x.kind==='local'})[0]||{}).local.found[+g('data-lcfound')];lcSend({value:F.base})}});
-function draw(){var h='';A.forEach(function(a){var p=pick[a.kind]=pick[a.kind]||{on:false,name:a.name,self:false};
- h+='<div class="ai'+(p.on?' on':'')+'"><label class="top"><input type="checkbox" data-on="'+a.kind+'"'+(p.on?' checked':'')+'><span><b>'+esc(a.label)+'</b> <small>'+esc(a.maker)+' \u00B7 needs '+esc(a.sub)+'</small><div class="st">'+status(a)+'</div></span></label>'+
- '<div class="more">'+(a.kind==='local'?localMore(a):!a.installed?'<button class="sm" data-get="'+a.kind+'">Get '+esc(a.label)+'</button> <small>Opens '+esc(a.maker)+'\u2019s own page. Download and install it there. This page finds it by itself and starts your sign-in.</small>'+(a.pkg?'<div style="margin-top:6px"><button class="sm ghost" data-install="'+a.kind+'"'+(a.working?' disabled':'')+'>Or install it for me</button> <small>Runs '+esc(a.maker)+'\u2019s own installer ('+esc(a.pkg)+').</small></div>':'')
-  :a.signedIn===false?'<button class="sm" data-signin="'+a.kind+'"'+(a.working?' disabled':'')+'>Sign in</button> <small>A small window opens and sends you to your browser.</small>':a.signedIn===null?'<button class="sm ghost" data-signin="'+a.kind+'"'+(a.working?' disabled':'')+'>Sign in</button> <small>Skip this if you already signed in to '+esc(a.label)+' on this computer.</small>':'')+
- '<div style="margin-top:10px"><small>'+(a.kind==='local'&&a.local.count>1?'What do you want to call them? Each gets a number.':'What do you want to call it?')+'</small><input type="text" data-name="'+a.kind+'" maxlength="24" value="'+esc(p.name)+'"'+(p.self?' disabled':'')+'></div>'+
- '<label><input type="checkbox" data-self="'+a.kind+'"'+(p.self?' checked':'')+'> Let it pick its own name</label></div></div>'});
+var CO={claude:'#e08a5b',codex:'#2fbf8f',agy:'#5b9bff',grok:'#d5dbe6',cli:'#3fc1c9',local:'#9d8cf2'},seenF='',seenA='',OPEN={};
+function ship(k){return '<svg viewBox="0 0 128 96" aria-hidden="true"><defs><linearGradient id="b'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c)" stop-opacity=".75"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient><linearGradient id="h'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9f1fb"/><stop offset=".45" stop-color="#7f8ea6"/><stop offset="1" stop-color="#151c2b"/></linearGradient><radialGradient id="d'+k+'" cx=".38" cy=".25" r=".9"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="var(--c)"/><stop offset="1" stop-color="#0a1220"/></radialGradient><radialGradient id="g'+k+'"><stop offset="0" stop-color="var(--c)" stop-opacity=".55"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></radialGradient></defs>'+
+ '<ellipse class="glow" cx="64" cy="42" rx="66" ry="36" fill="url(#g'+k+')"/><path class="beam" d="M50 50 L78 50 L98 96 L30 96Z" fill="url(#b'+k+')"/><g transform="rotate(-5 64 42)"><path d="M46 36 C46 14 82 14 82 36Z" fill="url(#d'+k+')" fill-opacity=".92"/><ellipse cx="64" cy="41" rx="46" ry="11.5" fill="url(#h'+k+')"/><path d="M18.5 42.5 C30 55 98 55 109.5 42.5 C98 48 30 48 18.5 42.5Z" fill="var(--c)" fill-opacity=".55"/>'+[[30,44],[46,47.2],[64,48.2],[82,47.2],[98,44]].map(function(q){return '<circle cx="'+q[0]+'" cy="'+q[1]+'" r="2.1" fill="#fff"/>'}).join('')+'</g></svg>'}
+function short(a){if(a.working)return [a.kind==='local'&&a.local.pct?'Getting it, '+(a.local.pct|0)+'%':/^Sign/.test(a.working)?'Signing in':/^Install/.test(a.working)?'Installing':'Working','busy'];if(a.fail||(a.kind==='local'&&a.local.err))return ['Needs a look','trouble'];if(!a.installed)return [a.sub,''];if(a.signedIn===false)return ['Sign in next','busy'];return ['Ready','ready']}
+// a ship for every AI, a panel for each one picked. The page is only touched when something changed, so nothing flickers or loses its place.
+// who runs the Room: the owner's pick among the ones they chose, each local mind on its own
+var LEAD='',seenL='';function drawLead(){var o=[];A.forEach(function(a){var p=pick[a.kind];if(!p||!p.on)return;if(a.kind==='local'&&a.local.count>1){for(var i=1;i<=a.local.count;i++)o.push(['local#'+i,a.label+' '+i])}else o.push([a.kind==='local'?'local#1':a.kind,a.label])});
+ if(!o.some(function(x){return x[0]===LEAD}))LEAD=o.length?o[0][0]:'';var h=o.length<2?'':'<label>Who runs the Room? <select id="leadsel">'+o.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===LEAD?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')+'</select></label><div><small>It leads the work and keeps the others on your goals. You still decide, and you can change this any time.</small></div>';
+ if(h!==seenL&&!(document.activeElement&&document.activeElement.id==='leadsel')){seenL=h;$('leadw').innerHTML=h;$('leadw').style.display=h?'':'none'}}
+document.addEventListener('change',function(e){if(e.target&&e.target.id==='leadsel'){LEAD=e.target.value;seenL='';e.target.blur();drawLead()}});
+function draw(){setTimeout(drawLead,0);var h='',h2='',g='';A.forEach(function(a,i){var p=pick[a.kind]=pick[a.kind]||{on:false,name:a.name,self:true},s=short(a),c='--c:'+(CO[a.kind]||'#8fa5c8');
+ g+='<button class="tile'+(p.on?' on':'')+(s[1]?' '+s[1]:'')+'" data-tile="'+a.kind+'" aria-pressed="'+p.on+'" style="'+c+';--d:-'+(i*1.1)+'s">'+ship(a.kind)+'<b>'+esc(a.label)+'</b><em>'+esc(s[0])+'</em>'+(a.kind==='local'&&a.local.busy?'<span class="bar" style="width:'+(a.local.pct|0)+'%"></span>':'')+'</button>';
+ if(!p.on)return;
+ var act=a.kind==='local'?localMore(a):!a.installed?(a.fail?'<div class="bad" style="margin-bottom:10px">'+esc(a.fail)+'</div>':'')+(a.pkg?'<button class="main" data-install="'+a.kind+'"'+(a.working?' disabled':'')+'>'+(a.fail?'Try again':'Install it for me')+'</button><div style="margin-top:8px"><small>A small window opens and runs '+esc(a.maker)+'\u2019s own installer. Your sign-in comes next.</small></div>':'')+
+  '<details'+(OPEN[a.kind]?' open':'')+' data-diy="'+a.kind+'"><summary>Or do it yourself</summary>'+(a.type?'<div class="cmdl"><code>'+esc(a.type)+'</code></div><button class="sm ghost" data-term="'+a.kind+'">Copy it and open a terminal</button> ':'')+(a.page?'<button class="sm ghost" data-get="'+a.kind+'">Read '+esc(a.maker)+'\u2019s guide</button>':'')+'<div style="margin-top:6px"><small>This page notices when it is done.</small></div></details>'
+  :a.signedIn===false?'<button class="main" data-signin="'+a.kind+'"'+(a.working?' disabled':'')+'>Sign in</button><div style="margin-top:8px"><small>A small window opens and sends you to your browser.</small></div>':a.signedIn===null?'<button class="sm ghost" data-signin="'+a.kind+'"'+(a.working?' disabled':'')+'>Sign in</button><div style="margin-top:8px"><small>Skip this if you already signed in to '+esc(a.label)+' on this computer.</small></div>':'';
+ var one='<div class="panel" style="'+c+'"><div class="who">'+esc(a.label)+'<span class="st">'+status(a)+'</span></div><div class="cols'+(act?'':' one')+'">'+(act?'<div>'+act+'</div>':'')+
+ '<div><span class="cap">'+(a.kind==='local'&&a.local.count>1?'What do you want to call them? Each gets a number.':'What do you want to call it?')+'</span><input type="text" data-name="'+a.kind+'" maxlength="24" value="'+esc(p.name)+'"'+(p.self?' disabled':'')+'>'+
+ '<label class="self"><input type="checkbox" data-self="'+a.kind+'"'+(p.self?' checked':'')+'> Let it pick its own name</label></div></div></div>';if(s[1]==='ready')h2+=one;else h+=one});h+=h2;   // whoever still needs something comes first
+ if(g!==seenF){seenF=g;var L=$('fleet').children;if(L.length===A.length){var x=document.createElement('div');x.innerHTML=g;[].slice.call(x.children).forEach(function(n,i){var o=L[i];o.className=n.className;o.setAttribute('aria-pressed',n.getAttribute('aria-pressed'));o.querySelector('em').textContent=n.querySelector('em').textContent;var ob=o.querySelector('.bar'),nb=n.querySelector('.bar');if(ob&&nb)ob.style.width=nb.style.width;else if(ob)ob.remove();else if(nb)o.appendChild(nb)})}else $('fleet').innerHTML=g}
+ if(h===seenA)return;seenA=h;
  var f=document.activeElement,fk=f&&f.getAttribute&&f.getAttribute('data-name'),pos=f&&f.selectionStart,lcF=f&&f.id==='lc-in';$('ais').innerHTML=h;if(lcF){var li=$('lc-in');if(li){li.focus();try{li.setSelectionRange(pos,pos)}catch(e){}}}if(fk){var n=document.querySelector('[data-name="'+fk+'"]');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}}
-function load(){fetch('/setup/state?k='+K).then(function(r){return r.json()}).then(function(s){var was=A;A=s.ais;A.forEach(function(a){var o=(was||[]).filter(function(x){return x.kind===a.kind})[0];if(o&&!o.installed&&a.installed&&pick[a.kind]&&a.signedIn!==true&&!SIGNED[a.kind]){SIGNED[a.kind]=1;pick[a.kind].on=true;$('msg').textContent='Found '+a.label+'. Finish signing in in the small window.';post('/setup/signin',{kind:a.kind})}});if(!$('you').value&&!$('you')._t&&s.you)$('you').value=s.you;$('work').textContent=s.work||'';A.forEach(function(a){if(!pick[a.kind])pick[a.kind]={on:a.installed&&a.signedIn===true,name:a.name,self:false}});draw()}).catch(function(){})}
+document.addEventListener('toggle',function(e){var k=e.target&&e.target.getAttribute&&e.target.getAttribute('data-diy');if(k)OPEN[k]=e.target.open},true);
+$('fleet').addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-tile]');if(!b)return;var k=b.getAttribute('data-tile');pick[k].on=!pick[k].on;$('msg').textContent='';draw()});
+// four short steps. Every check is made again when the Room opens.
+var ST=[].slice.call(document.querySelectorAll('.step')),AT=0,BEEN=0;$('dots').innerHTML=ST.map(function(s,i){return '<button data-s="'+i+'">'+s.getAttribute('data-t')+'</button>'}).join('');
+function stepTo(n){AT=n;BEEN=Math.max(BEEN,n);ST.forEach(function(s,i){s.classList.toggle('on',i===n)});[].forEach.call($('dots').children,function(d,i){d.className=i===n?'now':i<=BEEN?'done':'';d.disabled=i>BEEN;if(i===n)d.setAttribute('aria-current','step');else d.removeAttribute('aria-current')});$('back').style.visibility=n?'':'hidden';$('next').style.display=n===ST.length-1?'none':'';$('go').style.display=n===ST.length-1?'':'none';scrollTo(0,0)}
+function wrongAt(n){if(n===0&&!$('you').value.trim())return 'Type your name first.';
+ if(n===1){var on=A.filter(function(a){return pick[a.kind]&&pick[a.kind].on});if(!on.length)return 'Pick at least one AI.';var w=on.filter(function(a){return !a.installed})[0];if(w)return w.working?w.label+' is still on its way. Give it a minute, or click its ship to leave it out for now.':w.label+' is not on this computer yet. Install it, or click its ship to leave it out for now.';w=on.filter(function(a){return a.signedIn===false})[0];if(w)return w.label+' is not signed in yet. Sign in, or click its ship to leave it out for now.'}
+ if(n===2){var ns=F.filter(function(f){return f.sure&&!f.yes})[0];if(ns)return 'One folder still needs your yes or no: '+ns.dir}return ''}
+$('next').addEventListener('click',function(){var w=wrongAt(AT);$('msg').textContent=w;if(!w)stepTo(AT+1)});$('back').addEventListener('click',function(){$('msg').textContent='';stepTo(AT-1)});
+$('dots').addEventListener('click',function(e){var n=e.target.getAttribute('data-s');if(n===null)return;n=+n;for(var i=0;i<n;i++){var w=wrongAt(i);if(w){$('msg').textContent=w;return stepTo(i)}}$('msg').textContent='';stepTo(n)});
+$('you').addEventListener('keydown',function(e){if(e.key==='Enter')$('next').click()});stepTo(0);
+function load(){fetch('/setup/state?k='+K).then(function(r){return r.json()}).then(function(s){var was=A;A=s.ais;A.forEach(function(a){var o=(was||[]).filter(function(x){return x.kind===a.kind})[0];if(o&&!o.installed&&a.installed&&pick[a.kind]&&a.signedIn!==true&&!SIGNED[a.kind]){SIGNED[a.kind]=1;pick[a.kind].on=true;$('msg').textContent='Found '+a.label+'. Finish signing in, in the small window.';post('/setup/signin',{kind:a.kind})}});if(!$('you').value&&!$('you')._t&&s.you)$('you').value=s.you;$('work').textContent=s.work||'';A.forEach(function(a){if(!pick[a.kind])pick[a.kind]={on:a.installed&&a.signedIn===true,name:a.name,self:true}});draw()}).catch(function(){})}
 $('you').addEventListener('input',function(){$('you')._t=1});
 $('pg-ask').addEventListener('click',function(){PG='ask';drawP()});$('pg-check').addEventListener('click',function(){PG='check';drawP()});drawP();
-$('addf').addEventListener('click',function(){$('addf').disabled=true;$('msg').textContent='A folder window is opening. If you don\u2019t see it, look behind this page.';post('/setup/pick',{}).then(function(r){$('addf').disabled=false;$('msg').textContent='';addF(r)}).catch(function(){$('addf').disabled=false})});
+$('addf').addEventListener('click',function(){$('addf').disabled=true;$('msg').textContent='A folder window is opening.';post('/setup/pick',{}).then(function(r){$('addf').disabled=false;$('msg').textContent='';addF(r)}).catch(function(){$('addf').disabled=false})});
 $('pastef').addEventListener('keydown',function(e){if(e.key!=='Enter')return;var v=$('pastef').value.trim();if(!v)return;post('/setup/folder',{dir:v,level:'change'}).then(function(r){if(!r.err)$('pastef').value='';addF(r)})});
 $('folds').addEventListener('click',function(e){var t=e.target,v;if((v=t.getAttribute('data-rm'))!==null){F.splice(+v,1);drawF()}else if((v=t.getAttribute('data-yes'))!==null){F[+v].yes=true;$('msg').textContent='';drawF()}else if((v=t.getAttribute('data-lv'))){v=v.split(':');var f=F[+v[0]],lv=v[1];if(f.level===lv)return;post('/setup/folder',{dir:f.dir,level:lv}).then(function(r){if(r.err){$('msg').textContent=r.err;return}$('msg').textContent='';if((r.sure||'')!==f.sure)f.yes=false;f.level=lv;f.sure=r.sure||'';f.warn=r.warn||'';drawF()})}});
-$('ais').addEventListener('change',function(e){var t=e.target,k;if((k=t.getAttribute('data-on'))){pick[k].on=t.checked;if(t.checked)getIt(k,true);draw()}else if((k=t.getAttribute('data-self'))){pick[k].self=t.checked;draw()}});
+$('ais').addEventListener('change',function(e){var t=e.target,k;if((k=t.getAttribute('data-on'))){pick[k].on=t.checked;draw()}else if((k=t.getAttribute('data-self'))){pick[k].self=t.checked;draw()}});
 $('ais').addEventListener('input',function(e){var k=e.target.getAttribute('data-name');if(k)pick[k].name=e.target.value});
-$('ais').addEventListener('click',function(e){var t=e.target,k;if((k=t.getAttribute('data-get'))){getIt(k,false)}else if((k=t.getAttribute('data-signin'))){post('/setup/signin',{kind:k}).then(function(r){$('msg').textContent=r.err||'';load()})}else if((k=t.getAttribute('data-install'))){post('/setup/install',{kind:k}).then(function(r){$('msg').textContent=r.err||'';load()})}});
+$('ais').addEventListener('click',function(e){var t=e.target,k;if((k=t.getAttribute('data-get'))){getIt(k)}else if((k=t.getAttribute('data-term'))){var ty=(A.filter(function(x){return x.kind===k})[0]||{}).type||'';try{navigator.clipboard.writeText(ty).catch(function(){})}catch(x){}post('/setup/terminal',{kind:k}).then(function(r){$('msg').textContent=r.err||'A terminal is opening. Right-click in it to paste the line, then press Enter.'})}else if((k=t.getAttribute('data-signin'))){post('/setup/signin',{kind:k}).then(function(r){$('msg').textContent=r.err||'';load()})}else if((k=t.getAttribute('data-install'))){post('/setup/install',{kind:k}).then(function(r){$('msg').textContent=r.err||'';load()})}});
 $('go').addEventListener('click',function(){if(busy)return;var you=$('you').value.trim(),L=A.map(function(a){var p=pick[a.kind];return {kind:a.kind,on:p.on,name:p.name,self:p.self}});
- if(!you){$('msg').textContent='Type your name first.';$('you').focus();return}
- var on=L.filter(function(x){return x.on});if(!on.length){$('msg').textContent='Check at least one AI.';return}
- var ns=F.filter(function(f){return f.sure&&!f.yes});if(ns.length){$('msg').textContent='One folder still needs your yes or no: '+ns[0].dir;return}
- var miss=A.filter(function(a){return pick[a.kind].on&&!a.installed});if(miss.length){$('msg').textContent=miss[0].label+' is not on this computer yet. Install it, or uncheck it for now.';return}
- var out=A.filter(function(a){return pick[a.kind].on&&a.signedIn===false});if(out.length){$('msg').textContent=out[0].label+' is not signed in yet. Sign in, or uncheck it for now.';return}
- busy=true;$('go').disabled=true;$('msg').textContent='Setting up your Room\u2026';
- post('/setup/done',{storage:($('storef')||{}).value||'',you:you,ais:L,folders:F.map(function(f){return {dir:f.dir,level:f.level,sure:!!f.yes}}),programs:PG}).then(function(r){if(r.err){busy=false;$('go').disabled=false;$('msg').textContent=r.err;return}
+ for(var i=0;i<ST.length;i++){var w=wrongAt(i);if(w){stepTo(i);$('msg').textContent=w;return}}
+ busy=true;$('go').disabled=true;document.body.classList.add('leave');$('msg').textContent='Setting up your Room\u2026';
+ post('/setup/done',{lead:LEAD,storage:($('storef')||{}).value||'',you:you,ais:L,folders:F.map(function(f){return {dir:f.dir,level:f.level,sure:!!f.yes}}),programs:PG}).then(function(r){if(r.err){busy=false;$('go').disabled=false;document.body.classList.remove('leave');$('msg').textContent=r.err;return}
   var n=0,t=setInterval(function(){fetch('/events').then(function(x){if(x.ok){clearInterval(t);x.body&&x.body.cancel&&x.body.cancel();if(location.hash)location.reload();else location.href='/'}}).catch(function(){});if(++n>60){clearInterval(t);$('msg').textContent='The Room did not come back. Start it again and open this page.'}},1000)})});
-var SIGNED={},GOT={};
-// checking the box for an AI that is not on this computer opens its maker's page, once; the button opens it again
-function getIt(k,once){var a=(A||[]).filter(function(x){return x.kind===k})[0];if(!a||a.installed||!a.page||(once&&GOT[k]))return;GOT[k]=1;window.open(a.page,'_blank','noopener');$('msg').textContent=a.maker+'\u2019s page for '+a.label+' is open in a new tab. Install it there, then come back here.'}
+var SIGNED={};
+// only the button opens the maker's page; checking a box just shows the choices
+function getIt(k){var a=(A||[]).filter(function(x){return x.kind===k})[0];if(!a||a.installed||!a.page)return;window.open(a.page,'_blank','noopener');$('msg').textContent=a.maker+'\u2019s page for '+a.label+' is open in a new tab. Install it there, then come back here.'}
+// a newer version can be put on from here too, so a problem in this page never leaves anyone stuck on it
+function upd(){post('/setup/update',{}).then(function(s){var u=$('upd');if(s&&s.version)$('ver').textContent='Version '+s.version;if(!s||s.state!=='ready')return;u.textContent='Version '+s.latest+' of The Room is ready. You have '+s.version+'. ';var b=document.createElement('button');b.className='sm';b.textContent='Update now';b.onclick=function(){u.textContent='Getting version '+s.latest+'\u2026';post('/setup/update',{apply:true}).then(function(r){if(r.err){u.textContent=r.err;return}u.textContent='Restarting The Room\u2026';setTimeout(function(){location.href='/'},6000)})};u.appendChild(b);u.style.display='flex'}).catch(function(){})}
+upd();setInterval(upd,600000);
 load();setInterval(load,3000);
+// the galaxy: drawn once, then only turned, so it costs next to nothing on any computer
+(function(){var c=$('sky'),x=c.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches,s=7,R=function(){s=(s*16807)%2147483647;return s/2147483647},N=function(){return (R()+R()+R()+R()-2)/2};
+ var G=document.createElement('canvas'),S=1500;G.width=G.height=S;var g=G.getContext('2d');g.globalCompositeOperation='lighter';
+ var core=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S*.2);core.addColorStop(0,'rgba(255,236,205,.9)');core.addColorStop(.25,'rgba(255,200,150,.32)');core.addColorStop(1,'rgba(255,160,150,0)');g.fillStyle=core;g.fillRect(0,0,S,S);
+ for(var i=0;i<44000;i++){var u=Math.pow(R(),.62),a=(i&1)*Math.PI+u*6.4+N()*(.55-.2*u),d=u*S*.47+N()*S*.022,q=R(),z=q>.985?3.2:q>.8?1.9:1.15;g.fillStyle=u<.24?'rgba(255,'+(205+R()*40|0)+',180,'+(.4+R()*.5)+')':R()<.17?'rgba(150,180,255,'+(.4+R()*.55)+')':'rgba('+(215+R()*40|0)+','+(105+R()*85|0)+','+(185+R()*60|0)+','+(.3+R()*.55)*(1.15-.7*u)+')';g.beginPath();g.arc(S/2+Math.cos(a)*d,S/2+Math.sin(a)*d,z,0,7);g.fill()}
+ var T,W,H,B;function size(){var D=Math.min(devicePixelRatio||1,1.5);W=c.width=innerWidth*D;H=c.height=innerHeight*D;T=[];for(var i=0;i<W*H/5200;i++)T.push([R()*W,R()*H,.5+R()*R()*R()*2.3*D,R()*6.3,R()]);
+  B=document.createElement('canvas');B.width=W;B.height=H;var y=B.getContext('2d');y.fillStyle='#04060b';y.fillRect(0,0,W,H);[[.15,.1,.5,'14,74,107'],[.9,.3,.45,'52,38,124'],[.3,1.05,.5,'70,22,74']].forEach(function(b){var r=y.createRadialGradient(W*b[0],H*b[1],0,W*b[0],H*b[1],W*b[2]);r.addColorStop(0,'rgba('+b[3]+',.34)');r.addColorStop(1,'rgba('+b[3]+',0)');y.fillStyle=r;y.fillRect(0,0,W,H)})}
+ function paint(t){x.globalCompositeOperation='source-over';x.globalAlpha=1;x.drawImage(B,0,0);
+  T.forEach(function(p){x.globalAlpha=(.45+.55*p[4])*(.75+.25*Math.sin(t*.0011+p[3]));x.fillStyle=p[4]>.85?'#ffe2c2':p[4]<.2?'#bcd2ff':'#fff';x.beginPath();x.arc(p[0],p[1],p[2],0,7);x.fill()});
+  x.globalAlpha=1;x.globalCompositeOperation='lighter';x.save();x.translate(W*.5,H*.72);x.rotate(-.13);var k=Math.max(W,H*1.25)*1.12/S;x.scale(k,k*.4);x.rotate(t*.0000135);x.drawImage(G,-S/2,-S/2);x.restore()}
+ size();paint(0);addEventListener('resize',function(){size();paint(still?0:performance.now())});
+ if(!still){var last=0;(function f(t){requestAnimationFrame(f);if(document.hidden||t-last<33)return;last=t;paint(t)})(0)}})();
 </script></body></html>

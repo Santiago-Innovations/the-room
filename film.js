@@ -3,7 +3,7 @@
 // thrown away. Until it is here the page draws the flight live.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const NAME = 'intro_film-d86ecc45.mp4', SHA256 = 'd86ecc45576e46025c4a4c136ba23b2f0a77c35800a9ea5b69ca787818df7c14', BYTES = 58101787;
+const NAME = 'intro_film-57c68dca.mp4', SHA256 = '57c68dca52e2120e3d4c0c7774d511167819cd15e2e00a0ad53c83c233249883', BYTES = 59592777;
 const ADDRESS = 'https://santiago-innovations.com/the-room/updates/latest.json', AGAIN = [5, 60, 360];   // minutes until the next try
 const allowed = url => /^https:\/\//i.test(url) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(url);
 
@@ -29,6 +29,7 @@ module.exports = ({ appDir, root, cfg }) => {
       await out.close(); out = null;
       if (size !== BYTES || sum.digest('hex') !== SHA256) throw new Error('the file does not match its fingerprint');
       fs.renameSync(part, kept);
+      for (const f of fs.readdirSync(path.dirname(kept))) if (/^intro_film-[0-9a-f]{8}\.mp4$/.test(f) && f !== NAME) try { fs.rmSync(path.join(path.dirname(kept), f), { force: true }); } catch (x) {}   // an older film is no longer needed
       console.log('The intro film is here.');
     } catch (e) {
       if (out) await out.close().catch(() => {});

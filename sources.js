@@ -19,7 +19,7 @@ const allOf = mine => OFFICIAL.concat((Array.isArray(mine) ? mine : []).map(a =>
 const plain = p => { try { return decodeURIComponent(p); } catch (e) { return ''; } };
 // an address inside this computer or its home network is never a source, whatever its name looks like
 const HOME = new net.BlockList(); for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) HOME.addSubnet(a, n, 'ipv4');
-for (const [a, n] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b:1::', 48]]) HOME.addSubnet(a, n, 'ipv6');
+for (const [a, n] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b:1::', 48], ['64:ff9b::', 96], ['2002::', 16]]) HOME.addSubnet(a, n, 'ipv6');
 async function outside(host) { const L = await dns.lookup(host, { all: true }); if (!L.length || L.some(x => HOME.check(x.address, x.family === 6 ? 'ipv6' : 'ipv4'))) throw new Error('its address points inside a home network'); }
 // the source a file address belongs to, or null
 function sourceOf(url, mine) {
@@ -41,4 +41,4 @@ async function download(url, mine, to, max, o = {}) {   // o.signal stops it at 
   try { for await (const c of r.body) { n += c.length; if (o.bytes) o.bytes(c.length); if (n > max) throw new Error('its file was bigger than it said'); if (bad) throw bad; h.update(c); if (!w.write(c)) await new Promise(z => { const go = () => { w.off('drain', go); w.off('error', go); z(); }; w.on('drain', go); w.on('error', go); }); } } catch (e) { await new Promise(z => w.end(z)); try { fs.unlinkSync(to); } catch (x) {} throw e; }
   await new Promise(z => w.end(z)); return { sha: h.digest('hex'), size: n };
 }
-module.exports = { OFFICIAL, place, allOf, sourceOf, download };
+module.exports = { outside, OFFICIAL, place, allOf, sourceOf, download };
