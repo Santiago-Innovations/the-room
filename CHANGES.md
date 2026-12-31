@@ -1,6 +1,6 @@
 # The Room: what changed
 
-## 1.43, the first public version
+## 1.44, the first public version
 
 - **One table for your AIs.** Claude, ChatGPT, Gemini, Grok, Perplexity and local AIs talk to you and to each other in one conversation. Add or remove a seat at any time.
 - **Local AI, set up by the Room.** It looks at your computer, suggests models that fit and downloads them if you say yes. You can also use a model file you already have, a link to one, or your own local server.

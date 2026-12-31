@@ -1446,6 +1446,9 @@ function shutFor(seat) {
   const real = p => { try { return fs.realpathSync(p); } catch (e) { return path.resolve(p); } };
   const keep = (seat.only ? [seat.only, path.join(INBOX, seat.id + '.md')] : [WORK, HERE.replace(/\//g, '\\')].concat(writeDirs(seat), sharedDirs(), lookDirs())).filter(Boolean).map(real), out = [];
   const go = (d, deep) => { const low = d.toLowerCase(); if (keep.some(k => k.toLowerCase() === low)) return;
+    // Windows keeps shortcuts in there that lead back to the folder itself (AppData\Local\Application Data). A tool follows a rule on one to
+    // where it leads, and that would close the kept folder too. What it leads to has its own rules, so such a shortcut needs none.
+    if (deep) try { if (fs.lstatSync(d).isSymbolicLink()) { let to; try { to = fs.realpathSync(d); } catch (e) { to = path.resolve(path.dirname(d), fs.readlinkSync(d)); } if (keep.some(k => within(k, to) || within(to, k))) return; out.push({ p: d, dir: true }); return; } } catch (e) {}
     if (deep > 12 || !keep.some(k => within(k, d))) { let dir = true; try { dir = fs.statSync(d).isDirectory(); } catch (e) {} out.push({ p: d, dir }); return; }
     let L = []; try { L = fs.readdirSync(d); } catch (e) { out.push({ p: d, dir: true }); return; } for (const n of L) go(path.join(d, n), deep + 1); };
   const L = closedDirs().concat(seat.only ? [real(DATA)] : []); for (const d of L) if (!L.some(o => o !== d && within(d, o))) go(d, 0);
@@ -1958,7 +1961,7 @@ const ROOMS = require('./rooms')({
     if (hasTools(x) && x.kind !== 'cli') p += '\n\nFrom the Room: you may read files on this computer when the question truly needs it, but never where passwords, keys or logins are kept. Add or change files only in this question\'s folder.';
     if (x.kind === 'cli' && /perplexity/i.test(x.cmd || '')) w.newArgs = (x.newArgs || []).concat(['--incognito', '--no-project']);
     const quit = () => { const k = running.get(sid); if (k) k(); }; stop.addEventListener('abort', quit, { once: true });
-    try { const r = x.kind === 'openai' ? await runHttp(w, p) : await runCli(w, { phase: 'new' }, p); if (!r.text) throw new Error(isLimit(r.err) ? 'it is out of usage for now' : 'it gave no answer'); return r.text.replace(/<think>[\s\S]*?<\/think>/g, ''); } finally { stop.removeEventListener('abort', quit); } },
+    try { const r = x.kind === 'openai' ? await runHttp(w, p) : await runCli(w, { phase: 'new' }, p); if (!r.text) { if (isLimit(r.err)) restSeat(x, r.err, true); throw new Error(isLimit(r.err) ? 'it is out of usage for now' : 'it gave no answer'); } return r.text.replace(/<think>[\s\S]*?<\/think>/g, ''); } finally { stop.removeEventListener('abort', quit); } },
   lock: () => LOCK.note(), gpu: CFG.lendGpu, vram: () => HW.most(), cards: () => (HW.known() ? HW.all() : null),
   filesDir: CFG.roomFiles || path.join(DATA, 'room-files'), workDirs: () => [...new Set(SEATS.flatMap(s => writeDirs(s)))], address: () => settings.remoteUrl || 'http://localhost:' + CFG.port,
   pc: () => { const G = n => Math.round(n / 2 ** 30 * 10) / 10 + ' GB', c = (HW.known() && HW.all()) || [], gp = ((sysNow || {}).gpus || (sysNow || {}).cards || []).filter(x => x.total > 0); return (os.cpus()[0] || { model: 'unknown processor' }).model.trim() + ', ' + os.cpus().length + ' threads; memory ' + G(os.totalmem()) + ', ' + G(os.freemem()) + ' free' + (gp.length ? '; graphics: ' + gp.map(x => x.name + ', ' + G(x.total - x.used) + ' of ' + G(x.total) + ' free').join('; ') : c.length ? '; graphics: ' + c.map(x => x.name + ' (' + x.gb + ' GB)').join('; ') : '; no graphics card seen') + '.'; },
