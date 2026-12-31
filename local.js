@@ -123,17 +123,18 @@ async function runLocal(seat, st, prompt, o) {
   const steer = o.steer || { q: [] }, taken = [];
   const drain = () => { if (!steer.q.length) return false; const t = steer.q.splice(0); taken.push(...t); const c = '[Said while you were working. This is the newest direction.]\n' + t.join('\n'), last = msgs[msgs.length - 1];
     if (last.role === 'user' && typeof last.content === 'string') last.content += '\n\n' + c; else msgs.push({ role: 'user', content: c }); return true; };
-  const tools = o.bare ? [] : TOOLS.concat(o.web ? WEB.TOOLS : [], o.see ? [LOOK] : []);
+  const RF = o.files ? require('./roomfiles')(o.files) : null, mine = RF ? RF.TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } })) : TOOLS;   // in a cause's room: file tools that stay inside that room
+  const tools = o.bare ? [] : mine.filter(t => t.function.name !== 'look_at' || seat.vision).concat(o.web ? WEB.TOOLS : [], o.see ? [LOOK] : []);
   const ctl = new AbortController(); const kills = [() => ctl.abort()];
   o.running.set(seat.id, () => kills.forEach(k => { try { k(); } catch (e) {} }));
   const timer = setTimeout(() => ctl.abort(), o.timeoutMin * 60000);
-  let ctxTok = 0, text = '', err = '', win = seat.ctxWindow || 32768, per = 3.1, tries = 0, asked = 0; const tight = win <= 16384;
+  let ctxTok = 0, text = '', err = '', win = seat.ctxWindow || 32768, per = 3.1, tries = 0, asked = 0, same = 0, lastCall = '', plainOnly = false; const tight = win <= 16384;
   try {
     for (let step = 0; step <= MAX_STEPS; step++) {
       drain();
       const toolChars = JSON.stringify(tools).length; fit(msgs, toolChars, Math.floor((win - Math.min(4096, win * 0.22)) * per));
       const body = { model: seat.model, messages: msgs, stream: false, temperature: seat.temperature != null ? seat.temperature : 0.6 };
-      if (step < MAX_STEPS && tools.length) { body.tools = tools; body.tool_choice = 'auto'; }
+      if (step < MAX_STEPS && tools.length && !plainOnly) { body.tools = tools; body.tool_choice = 'auto'; }
       if (seat.thinking === 'off') body.chat_template_kwargs = { enable_thinking: false };
       const sc = new AbortController(); let j; steer.cut = () => sc.abort();
       try {
@@ -153,19 +154,25 @@ async function runLocal(seat, st, prompt, o) {
       msgs.push({ role: 'assistant', content: real || !calls.length ? m.content || '' : '', tool_calls: calls.length ? calls : undefined });   // reasoning is not kept: it would fill the chat
       if (!calls.length && steer.q.length && step < MAX_STEPS) continue;   // the owner spoke just as it finished: answer that too
       if (!calls.length) { text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); if (/^(<tool_call>|<function=)/.test(text)) { text = ''; err = 'it kept asking for a tool the Room could not read'; } break; }
-      const seen = [];
+      // the same request over and over is a model going round in circles: its tools are put away for this turn and it is asked for plain words
+      const sig = calls.map(c => c.function.name + c.function.arguments).join('|'); same = sig === lastCall ? same + 1 : 1; lastCall = sig;
+      if (same >= 3) { plainOnly = true; for (const c of calls) msgs.push({ role: 'tool', tool_call_id: c.id, content: 'Not run: you asked for exactly this ' + same + ' times in a row, and you already have the result above.' }); if (same > 4) { err = 'it kept asking for the same tool'; break; } msgs.push({ role: 'user', content: 'Use no more tools now. Give your answer in plain words from what you already have.' }); continue; }
+      const seen = [], pics = [];
       for (const c of calls) {
         if (steer.q.length) { msgs.push({ role: 'tool', tool_call_id: c.id, content: 'Not run: ' + W.YOU + ' spoke first.' }); continue; }
         let a = {}; try { a = JSON.parse(c.function.arguments || '{}'); } catch (e) {}
         o.emit({ t: 'tool', name: c.function.name, detail: a.path || a.command || a.pattern || a.query || a.url || (a.link != null ? 'link ' + a.link : ''), path: a.path || null, img: false });
         let out;
         if (c.function.name === 'look') { const f = o.see && o.see(); out = f ? 'The picture follows.' : 'Video is off, so there is nothing to see.'; if (f) seen.push(f); }
+        else if (RF && RF.TOOLS.some(t => t.name === c.function.name)) { const r = await RF.call(c.function.name, a); out = r.content.map(x => x.type === 'image' ? (pics.push('data:' + x.mimeType + ';base64,' + x.data), 'The picture follows.') : x.text).join('\n'); }
+        else if (RF && TOOLS.some(t => t.function.name === c.function.name)) out = 'There is no such tool here.';
         else out = await new Promise(done => { let kill = null; steer.cut = () => { if (kill) { kill(); done('Stopped waiting: ' + W.YOU + ' spoke.'); } };
           tool(c.function.name, a, { ownDir: o.ownDir, shut: o.shut, roomDir: o.roomDir, node: process.execPath, seatId: seat.id, web: o.web, onKill: k => { kill = k; kills.push(k); } }).then(done); });
         steer.cut = null;
         out = String(out); if (out.length > win) out = out.slice(0, win) + '\n[cut here: this is all that fits. Read on with offset, or ask for something smaller.]';
         msgs.push({ role: 'tool', tool_call_id: c.id, content: out });
       }
+      if (pics.length) msgs.push({ role: 'user', content: [{ type: 'text', text: 'The picture you opened:' }].concat(pics.slice(-4).map(u => ({ type: 'image_url', image_url: { url: u } }))) });
       if (seen.length) msgs.push({ role: 'user', content: [{ type: 'text', text: 'What the camera sees now:' }].concat(seen.slice(-1).map(u => ({ type: 'image_url', image_url: { url: u } }))) });
     }
     if (!text && !err) err = 'no answer after ' + MAX_STEPS + ' tool steps';

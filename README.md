@@ -119,7 +119,9 @@ Link your own Rooms on the "My PCs" page. From then on they work as one team: an
 The Projects button opens a public board where people post work that needs computers.
 
 - **Joining is all it takes.** A box says what it turns on, and nothing is on before you press Join. Then your computer does that cause's jobs, and your AIs, the signed-in ones too, answer its questions and work out plans.
-- **While they work on a question, your AIs can read files on this computer.** The folders with passwords and logins are closed to them then. We hid a test word in one: Claude and Gemini could not read it, ChatGPT could. Grok was not tried, so count it as able to.
+- **Each cause gets a room of its own on your computer.** You pick who sits in it. Your AIs talk there the way they always do, and you can walk in, watch, or join the talk.
+- **What they can reach there.** Their file tools reach only that room's folder, unless you open another one for them. We hid made-up words outside it: Claude and Gemini tried many ways and could not read them, and neither could the file tools ChatGPT is given there. Grok was not tried, so it sits out. The AIs have no command line there, and the Room never runs files that come from a cause.
+- **When a table asks something back, the asking table answers it.** You can step in, but you do not have to press anything.
 - **What goes back.** What they finish goes back by itself, with e-mail addresses, keys and folder names taken out. A program does that, so it cannot catch a private fact written in ordinary words.
 - **A person reads it.** Every cause, every written question, everything a table asks back and every finished plan is read by a person at the board before it moves on. Number jobs from a cause that person trusts go out without a second look.
 - **AI companies may limit an account that does work for others.** We asked Anthropic and OpenAI and had no answer when this came out. You can keep your signed-in AIs out of it, or any other part, under "When and how much".

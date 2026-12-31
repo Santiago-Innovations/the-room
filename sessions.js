@@ -11,7 +11,7 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
     const L = [{ id: 'main', name: H.mainName, port: H.mainPort }].concat(read().filter(x => !x.gone)); await Promise.all(L.map(async x => { x.up = await open(x.port); }));
     const led = ledger(), hrs = (x, k) => Object.values(((led.find(l => l.id === x.id) || {}).seats) || {}).reduce((n, v) => n + (v[k] || 0), 0), all = L.reduce((n, x) => n + hrs(x, 'seven_day'), 0);
     return L.map(x => { let v = {}; const d = x.id === 'main' ? H.mainData : x.dir && path.join(x.dir, 'room-data'); if (x.up && d) try { v = JSON.parse(fs.readFileSync(path.join(d, 'live.json'), 'utf8')); } catch (e) {}
-      return { id: x.id, name: x.name, port: x.port, up: x.up, me: x.id === H.id, about: x.about || '', who: v.who || [], working: v.working || [], jobs: v.jobs || 0, stopping: !!v.stopping, canStop: !!x.dir, week: all ? Math.round(100 * hrs(x, 'seven_day') / all) : 0, used5h: hrs(x, 'five_hour') > 0 }; });
+      return { id: x.id, name: x.name, cause: x.cause || '', port: x.port, up: x.up, me: x.id === H.id, about: x.about || '', who: v.who || [], working: v.working || [], jobs: v.jobs || 0, stopping: !!v.stopping, canStop: !!x.dir, week: all ? Math.round(100 * hrs(x, 'seven_day') / all) : 0, used5h: hrs(x, 'five_hour') > 0 }; });
   }
   function start(s) {
     fs.mkdirSync(path.join(s.work, 'jobs'), { recursive: true });
@@ -22,7 +22,7 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
     for (const f of [out, err]) try { fs.closeSync(f); } catch (e) {}   // the room has its own hold on them; ours would keep its folder from ever being deleted
     c.unref(); return c.pid;
   }
-  async function act(b) {
+  async function act(b, cause) {   // cause: { project, name } from this program itself, never from a request
     if (b.do === 'limit') { if (b.id !== 'main' && !read().some(x => x.id === b.id && x.dir)) return { err: 'No such room.' }; if (!H.CFG.seats.some(x => x.id === b.seat)) return { err: 'No such AI.' }; setLimit(b.id, b.seat, b.pct); return { ok: true, id: b.id }; }
     if (b.do === 'delete') {   // taken off the list and stopped; the first room does the rest once it is down, because a room cannot clear away its own folder
       const L = read(), s = L.find(x => x.id === b.id); if (!s) return { err: 'No such room.' }; if (!s.dir) return { err: 'Your first room cannot be deleted from here.' };
@@ -41,16 +41,22 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
       const id = 's' + Date.now().toString(36), dir = path.join(H.base, id), work = H.workBase ? path.join(H.workBase, id) : path.join(dir, 'work');
       fs.mkdirSync(dir, { recursive: true });
       const cfg = JSON.parse(JSON.stringify(H.CFG));
+      if (cause) { for (const k of ['memoryBase', 'logNote', 'hardwareNote', 'storageDir', 'board', 'maxRounds', 'digestHours']) delete cfg[k]; cfg.seats = cfg.seats.map(x => Object.assign({}, x, { role: '' })); }
       Object.assign(cfg, { port, roomName: name, workdir: work, roomFiles: path.join(work, 'links'), memoryBase: H.mainData, interviewOnStart: true, sessionId: id, mainPort: H.mainPort, mainData: H.mainData, mainName: H.mainName });
+      if (cause) { delete cfg.memoryBase; Object.assign(cfg, { cause, fence: true, setupDone: true, interviewOnStart: false, digestHours: 0, idleNudgeMin: 0, maxRounds: 12 }); }   // its own empty memory, no folders of the owner
       for (const k of ['localAI', 'localAIs', 'lendGpu', 'sessionsDir', 'sessionsWork']) delete cfg[k];
       cfg.seats = cfg.seats.map(x => { const y = Object.assign({}, x); delete y.brief; if (pick) y.enabled = pick.includes(y.id); if (typeof b.names === 'boolean') y.selfName = b.names; return y; });   // an earlier chat's hand-off brief belongs to the first table only
       fs.writeFileSync(path.join(dir, 'room.config.json'), JSON.stringify(cfg, null, 2));
       const set0 = {}, at = cfg.seats.filter(x => x.enabled !== false), lead = at.find(x => x.id === b.lead); if (lead) set0.lead = lead.id;   // who runs it, picked by the owner
-      const wait = at.filter(x => x.kind === 'local' && x !== lead); if (wait.length) set0.sitting = Object.fromEntries(wait.map(x => [x.id, 0]));   // a local AI only takes its chair until it is spoken to
-      if (cfg.fence) { try { const o = JSON.parse(fs.readFileSync(path.join(H.mainData, 'settings.json'), 'utf8')).owners || {}, keep = {}; for (const d in o) if (o[d] === 'all' || o[d] === 'look') keep[d] = o[d]; set0.owners = keep; } catch (e) {} }   // a new session may use the same folders the owner already opened
+      const wait = cause ? [] : at.filter(x => x.kind === 'local' && x !== lead); if (wait.length) set0.sitting = Object.fromEntries(wait.map(x => [x.id, 0]));   // a local AI only takes its chair until it is spoken to
+      if (cause) {   // the same faces, places and craft as at the owner's own table, and one shared folder; nothing the owner opened or wrote comes along
+        const from = f => { try { return JSON.parse(fs.readFileSync(path.join(H.mainData, f), 'utf8')); } catch (e) { return {}; } }, m = from('settings.json'), z = from('seats.json'), all = path.join(work, 'together'); fs.mkdirSync(all, { recursive: true }); try { fs.copyFileSync(path.join(path.dirname(H.mainData), 'spots-keep.json'), path.join(dir, 'spots-keep.json')); } catch (e) {}   // places drawn by hand come along
+        Object.assign(set0, { owners: { [all]: 'all' }, spots: m.spots || {}, crafts: m.crafts || {}, spotsV: m.spotsV || 0, interview: 'done', knowsStop: Date.now(), spotAsked: Object.fromEntries(at.map(x => [x.id, 1])), nameAsked: Object.fromEntries(at.map(x => [x.id, 1])) });
+        fs.mkdirSync(path.join(dir, 'room-data'), { recursive: true }); fs.writeFileSync(path.join(dir, 'room-data', 'seats.json'), JSON.stringify(Object.fromEntries(at.map(x => [x.id, { session: null, seen: 0, mode: 'stdin', name: (z[x.id] || {}).name || null, cwd: null, from: null, briefed: true, fork: false, brief: null, briefRead: false }])), null, 1));
+      } else if (cfg.fence) { try { const o = JSON.parse(fs.readFileSync(path.join(H.mainData, 'settings.json'), 'utf8')).owners || {}, keep = {}; for (const d in o) if (o[d] === 'all' || o[d] === 'look') keep[d] = o[d]; set0.owners = keep; } catch (e) {} }   // a new session may use the same folders the owner already opened
       if (Object.keys(set0).length) { fs.mkdirSync(path.join(dir, 'room-data'), { recursive: true }); fs.writeFileSync(path.join(dir, 'room-data', 'settings.json'), JSON.stringify(set0, null, 2)); }
       if (+b.limit > 0) for (const x of cfg.seats) if (x.enabled !== false && x.kind !== 'local') setLimit(id, x.id, b.limit);
-      const s = { id, name, port, dir, work, about: String(b.about || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 200), created: Date.now() }; s.pid = start(s); L.push(s); save(L);
+      const s = { id, name, port, dir, work, cause: cause ? cause.project : undefined, about: String(b.about || '').replace(/[\x00-\x1f]/g, ' ').slice(0, 200), created: Date.now() }; s.pid = start(s); L.push(s); save(L);
       return { ok: true, id, port };
     }
     const s = L.find(x => x.id === b.id); if (!s) return { err: 'No such session.' };
@@ -113,5 +119,14 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
   function limitOf(seat) { const lim = (limits()[H.id] || {})[seat]; if (!lim) return null; const a = accounts()[seat]; if (!a) return { limit: lim, used: 0, ends: 0, unknown: true }; return { limit: lim, used: shares(seat, a)(H.id), ends: a.ends }; }
   function use() { const A = accounts(), all = limits(), R = [{ id: 'main', name: H.mainName }].concat(read().filter(x => x.dir && !x.gone)); 
     return { rooms: R.map(x => ({ id: x.id, name: x.name, me: x.id === H.id })), accounts: H.CFG.seats.filter(s => s.kind !== 'local' && !/^local/.test(s.id)).map(s => { const a = A[s.id], part = a && shares(s.id, a); return { id: s.id, name: s.name, known: !!a, month: !!a && a.k === 'thirty_day', used: a ? Math.round(a.used) : 0, ends: a ? a.ends : 0, rooms: Object.fromEntries(R.map(x => [x.id, { used: part ? Math.round(part(x.id) * 10) / 10 : 0, limit: (all[x.id] || {})[s.id] || 0 }])) }; }) }; }
-  return { list, act, spend, ledger, stopAll, report, limitOf, use, setLimit };
+  // The room of a cause: made once, started again when it is needed. -> { id, port, dir, work }
+  async function ofCause(project, name, seats, lead) {
+    let s = read().find(x => x.cause === project && !x.gone);
+    if (!s) { const L = read(), used = [H.mainName].concat(L.map(x => x.name)).map(n => n.toLowerCase()); let n = String(name || 'A cause').replace(/[\x00-\x1f"<>|\\\/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 36) || 'A cause'; for (let i = 2, b = n; used.includes(n.toLowerCase()); i++) n = b + ' ' + i;
+      const r = await act({ do: 'new', name: n, seats, lead, about: 'Works for a cause' }, { project, name: String(name || 'A cause').slice(0, 60) }); if (r.err) throw new Error(r.err); s = read().find(x => x.id === r.id); }
+    else if (!await open(s.port)) { const r = await act({ do: 'start', id: s.id }); if (r.err && !/already/.test(r.err)) throw new Error(r.err); }
+    return { id: s.id, port: s.port, dir: s.dir, work: s.work };
+  }
+  const causeRoom = project => { const s = read().find(x => x.cause === project && !x.gone); return s ? { id: s.id, port: s.port, dir: s.dir, work: s.work, name: s.name } : null; };
+  return { ofCause, causeRoom, up: open, list, act, spend, ledger, stopAll, report, limitOf, use, setLimit };
 };
