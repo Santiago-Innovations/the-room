@@ -31,7 +31,7 @@ Other rooms take the pieces when their owners' limits allow.
 | `check-file` | 1 | `{}` | `sha`, `size` |
 | `sheet-gaps` | 8 to 500 official addresses of raw 128x128x128 one-byte blocks | `first`: eight blocks starting at this place in the files list | `gaps`, and `boxes`: for each block 64 boxes of [compared, gaps] at 2-3 points and [compared, gaps] at 4-5 points |
 | `ask-local` | none | `question` (to 2,000 characters), optional `text` (to 6,000), `choices` (2 to 12 short ones) | `answer`, `agree`, `of`, `votes` |
-| `team-question` | none | `question` (to 2,000 characters), optional `text` (to 6,000) | one written plan the whole table agreed on |
+| `team-question` | none | `question` (to 2,000 characters), optional `text` (to 6,000) | one written plan nobody at the table objected to, with `agreed` and `of` |
 | `look-local` | 1 to 500 pictures (PNG or JPEG, up to 6 MB each) | `image` (its place in the files list, from 0), `question`, `choices` | `answer`, `agree`, `of`, `votes` |
 
 **A question for another table** goes to the public board only: Projects, "Ask another table", or `[[ask-cause]]` in a reply, which waits
