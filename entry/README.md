@@ -94,7 +94,7 @@ Rooms that work as partners also share a job board. Each sees what the others ar
 - **A clean second run.** A second mind solved the same piece from a clean copy in 34.6 seconds and got exactly the first one's answer.
 - **A checker.** It accepted the good piece, where 28 of the 19,377 points it kept were still wrong (99.86% right), and it rejected a piece that really was wrong.
 
-What we have **not** shown yet is a job sent from one computer and done on another. That is the next step.
+Two PCs of the same owner have since done the same small number job through the project board.
 
 ## Using it on your own problem
 
@@ -126,7 +126,7 @@ For another scroll team, step 1 is the folder with their scans, and the tools in
 
 ![The steps of a blind check](room_3_blind.png)
 
-**4. Many rooms, one problem.** This one shows what the link is built for. So far we have run jobs between two Rooms on one PC, and passed updates, not yet a job, between two PCs.
+**4. Many rooms, one problem.** This one shows what the link is built for. So far, two PCs of the same owner have done the same small number job through the project board.
 
 ![A Host Room sending jobs to Helper Rooms](room_4_linked.png)
 

@@ -29,9 +29,10 @@ function walk(dir, out, n) { let e = []; try { e = fs.readdirSync(dir, { withFil
     if (d.isDirectory()) { if (!/^(node_modules|\.git|__pycache__)$/.test(d.name)) walk(f, out, n); } else out.push(f); } }
 
 async function tool(name, a, ctx) {
+  const off = p => banned(p) || !!(ctx.shut && ctx.shut(norm(p)));   // shut: the closed folders, on a turn for a cause's question
   try {
     if (name === 'read_file') {
-      if (banned(a.path)) return 'Not allowed: that file is off limits.';
+      if (off(a.path)) return 'Not allowed: that file is off limits.';
       if (onM(a.path) && fs.statSync(norm(a.path)).size > 20e6) return 'That file on M: is over 20 MB. M: is a spinning drive, so big files are not read from it.';
       const raw = onM(a.path) ? await onMQueue(() => fs.readFileSync(norm(a.path), 'utf8')) : fs.readFileSync(norm(a.path), 'utf8');
       const lines = raw.split(/\r?\n/), o = Math.max(0, (a.offset || 1) - 1);
@@ -40,16 +41,16 @@ async function tool(name, a, ctx) {
       return t + (o + (a.limit || 2000) < lines.length ? '\n[' + lines.length + ' lines in all]' : '');
     }
     if (name === 'list_dir') {
-      if (banned(a.path)) return 'Not allowed: that folder is off limits.';
+      if (off(a.path)) return 'Not allowed: that folder is off limits.';
       if (onM(a.path)) return await onMQueue(() => listDir(a.path));
       return listDir(a.path);
       function listDir(p0) { return fs.readdirSync(norm(a.path), { withFileTypes: true }).slice(0, 300).map(d => { let s = ''; try { const st = fs.statSync(path.join(norm(a.path), d.name)); s = d.isDirectory() ? '<dir>' : st.size + ' bytes'; s += '  ' + st.mtime.toISOString().slice(0, 16); } catch (e) {} return d.name + '  ' + s; }).join('\n') || '(empty)'; }
     }
     if (name === 'search') {
       if (onM(a.path)) return 'Searching is not allowed on M: (a spinning drive; scanning it wears it out). List one folder and read the files you need.';
-      if (banned(a.path)) return 'Not allowed: that folder is off limits.';
+      if (off(a.path)) return 'Not allowed: that folder is off limits.';
       const re = new RegExp(a.pattern, 'i'), files = [], hits = []; walk(norm(a.path), files, 2000);
-      for (const f of files) { if (hits.length >= 80) break; if (banned(f)) continue; if (!/\.(md|txt|js|mjs|py|json|jsonl|csv|log|ps1|sh|html|yaml|yml|toml)$/i.test(f)) continue;
+      for (const f of files) { if (hits.length >= 80) break; if (off(f)) continue; if (!/\.(md|txt|js|mjs|py|json|jsonl|csv|log|ps1|sh|html|yaml|yml|toml)$/i.test(f)) continue;
         let t; try { if (fs.statSync(f).size > 2e6) continue; t = fs.readFileSync(f, 'utf8'); } catch (e) { continue; }
         t.split(/\r?\n/).forEach((l, i) => { if (hits.length < 80 && re.test(l)) hits.push(f + ':' + (i + 1) + ': ' + l.slice(0, 200)); }); }
       return hits.join('\n') || 'No matches in ' + files.length + ' files.';
@@ -101,6 +102,16 @@ function fit(msgs, extra, max) {
 }
 const turnAt = new Map();   // on a small machine two AIs share one model's memory, so they ask it one after the other
 function inTurn(key, fn) { const was = turnAt.get(key) || Promise.resolve(), run = was.then(fn, fn); turnAt.set(key, run.catch(() => {})); return run; }
+// Some models write their tool request as text and the server does not turn it into a real one: <tool_call>{json}</tool_call>, or
+// <function=name><parameter=path>...</parameter></function>. Read both, but only when the reply is nothing else than the request,
+// so an answer that merely shows such text stays an answer. Only tools this turn was given count.
+function spoken(text, names) {
+  const t = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(), out = []; if (!/^(<tool_call>|<function=)/.test(t)) return out;
+  const add = (name, args) => { if (names.includes(name) && args && typeof args === 'object' && !Array.isArray(args)) out.push({ id: 'said-' + crypto.randomBytes(4).toString('hex'), type: 'function', function: { name, arguments: JSON.stringify(args) } }); };
+  for (const m of t.matchAll(/<function=([\w-]+)>([\s\S]*?)(?:<\/function>|(?=<function=)|$)/g)) { const a = {}; for (const p of m[2].matchAll(/<parameter=([\w-]+)>\r?\n?([\s\S]*?)\r?\n?(?:<\/parameter>|(?=<parameter=)|$)/g)) { const v = p[2]; a[p[1]] = /^\d{1,9}$/.test(v.trim()) ? +v.trim() : v; } add(m[1], a); }
+  if (!out.length) for (const m of t.matchAll(/<tool_call>\s*(\{[\s\S]*?\})\s*(?:<\/tool_call>|$)/g)) { try { const j = JSON.parse(m[1]); add(j.name, typeof j.arguments === 'string' ? JSON.parse(j.arguments) : j.arguments || {}); } catch (e) {} }
+  return out.slice(0, 8);
+}
 async function runLocal(seat, st, prompt, o) {
   const session = st.session || ('local-' + crypto.randomBytes(6).toString('hex'));
   const file = path.join(o.chatDir, session + '.json');
@@ -116,7 +127,7 @@ async function runLocal(seat, st, prompt, o) {
   const ctl = new AbortController(); const kills = [() => ctl.abort()];
   o.running.set(seat.id, () => kills.forEach(k => { try { k(); } catch (e) {} }));
   const timer = setTimeout(() => ctl.abort(), o.timeoutMin * 60000);
-  let ctxTok = 0, text = '', err = '', win = seat.ctxWindow || 32768, per = 3.1, tries = 0; const tight = win <= 16384;
+  let ctxTok = 0, text = '', err = '', win = seat.ctxWindow || 32768, per = 3.1, tries = 0, asked = 0; const tight = win <= 16384;
   try {
     for (let step = 0; step <= MAX_STEPS; step++) {
       drain();
@@ -136,10 +147,12 @@ async function runLocal(seat, st, prompt, o) {
       if (!j.choices) { err = JSON.stringify(j).slice(0, 400); break; }
       if (j.usage) ctxTok = (j.usage.prompt_tokens || 0) + (j.usage.completion_tokens || 0);
       const m = j.choices[0].message || {};
-      const calls = m.tool_calls || [];
-      msgs.push({ role: 'assistant', content: m.content || '', tool_calls: calls.length ? calls : undefined });   // reasoning is not kept: it would fill the chat
+      const real = (m.tool_calls || []).length, calls = real ? m.tool_calls : step < MAX_STEPS ? spoken(m.content, tools.map(t => t.function.name)) : [];
+      if (!calls.length && step < MAX_STEPS && asked < 2 && /^(<tool_call>|<function=)/.test(String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim())) {   // a request nobody can read is not an answer: say so and let it try again
+        asked++; msgs.push({ role: 'assistant', content: m.content }, { role: 'user', content: 'That was a tool request the Room could not read. Use one of your tools properly, or give your answer in plain words.' }); continue; }
+      msgs.push({ role: 'assistant', content: real || !calls.length ? m.content || '' : '', tool_calls: calls.length ? calls : undefined });   // reasoning is not kept: it would fill the chat
       if (!calls.length && steer.q.length && step < MAX_STEPS) continue;   // the owner spoke just as it finished: answer that too
-      if (!calls.length) { text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); break; }
+      if (!calls.length) { text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); if (/^(<tool_call>|<function=)/.test(text)) { text = ''; err = 'it kept asking for a tool the Room could not read'; } break; }
       const seen = [];
       for (const c of calls) {
         if (steer.q.length) { msgs.push({ role: 'tool', tool_call_id: c.id, content: 'Not run: ' + W.YOU + ' spoke first.' }); continue; }
@@ -148,7 +161,7 @@ async function runLocal(seat, st, prompt, o) {
         let out;
         if (c.function.name === 'look') { const f = o.see && o.see(); out = f ? 'The picture follows.' : 'Video is off, so there is nothing to see.'; if (f) seen.push(f); }
         else out = await new Promise(done => { let kill = null; steer.cut = () => { if (kill) { kill(); done('Stopped waiting: ' + W.YOU + ' spoke.'); } };
-          tool(c.function.name, a, { ownDir: o.ownDir, roomDir: o.roomDir, node: process.execPath, seatId: seat.id, web: o.web, onKill: k => { kill = k; kills.push(k); } }).then(done); });
+          tool(c.function.name, a, { ownDir: o.ownDir, shut: o.shut, roomDir: o.roomDir, node: process.execPath, seatId: seat.id, web: o.web, onKill: k => { kill = k; kills.push(k); } }).then(done); });
         steer.cut = null;
         out = String(out); if (out.length > win) out = out.slice(0, win) + '\n[cut here: this is all that fits. Read on with offset, or ask for something smaller.]';
         msgs.push({ role: 'tool', tool_call_id: c.id, content: out });

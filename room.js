@@ -593,9 +593,9 @@ const mailOk = s => s.only ? !!s.mail : s.id === (leadSeat() || {}).id;
 const canShut = s => !hasTools(s) || s.kind === 'claude' || s.kind === 'agy' || (s.kind === 'cli' && /perplexity/i.test(s.cmd || ''));   // each checked with a planted word 12-31. Codex on Windows can only limit writing; Grok is not checked yet; Perplexity runs elsewhere and cannot see this computer
 const dropArgs = (a, many, one) => { const out = []; for (let i = 0; i < a.length; i++) { if (many.includes(a[i])) { while (i + 1 < a.length && !/^--?[a-z]/i.test(a[i + 1])) i++; continue; } if (one.includes(a[i])) { i++; continue; } out.push(a[i]); } return out; };
 function shutArgs(seat) {
-  if (seat.kind === 'claude') { const g = d => '(//' + d[0].toLowerCase() + d.slice(2).replace(/\\/g, '/').replace(/\/$/, '') + '/**)'; return ['--permission-mode', 'default', '--disallowedTools', 'Bash', 'PowerShell'].concat(closedDirs().map(d => 'Read' + g(d)), ['--allowedTools', 'Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch'], seat.mail ? MAIL_READ : [], ['Edit' + g(seat.only)]); }
+  if (seat.kind === 'claude') { const g = d => '(//' + d[0].toLowerCase() + d.slice(2).replace(/\\/g, '/').replace(/\/$/, '') + '/**)'; return claudeShut(seat).concat(['--permission-mode', 'default', '--disallowedTools', 'Bash', 'PowerShell'], ['--allowedTools', 'Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch'], seat.mail ? MAIL_READ : [], ['Edit' + g(seat.only)]); }
   const f = path.join(DATA, 'agy-' + seat.id.replace(/[^\w-]/g, '') + '.json'), both = d => [d, d.replace(/\\/g, '/')], looks = ['read_file', 'list_dir', 'view_file', 'grep_search', 'find_by_name', 'search_files'];
-  fs.writeFileSync(f, JSON.stringify({ permissions: { allow: looks.map(t => t + '(*)').concat(both(seat.only).map(d => 'write_file(' + d + ')')), deny: ['command(*)'].concat(closedDirs().flatMap(both).flatMap(d => looks.map(t => t + '(' + d + ')'))) } }, null, 1)); return ['--settings', f, '--add-dir', seat.only];
+  fs.writeFileSync(f, JSON.stringify({ permissions: { allow: looks.map(t => t + '(*)').concat(both(seat.only).map(d => 'write_file(' + d + ')')), deny: ['command(*)'].concat(shutFor(seat).flatMap(x => both(x.p)).flatMap(d => looks.map(t => t + '(' + d + ')'))) } }, null, 1)); return ['--settings', f, '--add-dir', seat.only];
 }
 function writeArgs(seat) {   // seat.only: a turn for a cause's question, which may change nothing outside that question's folder
   if (!seat.only && /-(check|side)$/.test(seat.id)) return [];
@@ -604,8 +604,7 @@ function writeArgs(seat) {   // seat.only: a turn for a cause's question, which 
   if (seat.kind === 'claude') { const g = d => '//' + d[0].toLowerCase() + d.slice(2).replace(/\\/g, '/') + '/**', edits = writeDirs(seat).map(d => 'Edit(' + g(d) + ')'); if (!CFG.fence) return ['--allowedTools'].concat(looks, edits);
     // fenced: looks anywhere except where keys and logins are kept, changes only where the owner said, and may use the job line tool and no other command.
     // Checked with the real tool 12-23: default mode refuses writes outside the Edit rules, and a denied folder cannot be read or listed.
-    const shut = closedDirs().map(d => 'Read(' + g(d) + ')');
-    return ['--permission-mode', 'default'].concat(shut.length ? ['--disallowedTools'].concat(shut) : [], ['--allowedTools', 'Read', 'Glob', 'Grep'].concat(looks, seat.only ? [] : ['Bash(node ' + HERE + '/slots.js:*)', 'Bash(node ' + HERE.replace(/\//g, '\\') + '\\slots.js:*)'], edits)); }
+    return claudeShut(seat).concat(['--permission-mode', 'default'], ['--allowedTools', 'Read', 'Glob', 'Grep'].concat(looks, seat.only ? [] : ['Bash(node ' + HERE + '/slots.js:*)', 'Bash(node ' + HERE.replace(/\//g, '\\') + '\\slots.js:*)'], edits)); }
   if (seat.kind === 'codex') return (seat.only ? ['-c', 'web_search=live', '-c', 'apps._default.enabled=false'].concat(seat.mail ? ['-c', 'apps.' + GMAIL + '.enabled=true', '-c', 'apps.' + GMAIL + '.default_tools_enabled=false'].concat(['search_emails', 'search_email_ids', 'read_email', 'batch_read_email', 'read_email_thread', 'list_labels'].flatMap(t => ['-c', 'apps.' + GMAIL + '.tools.' + t + '.enabled=true'])) : ['-c', 'apps.' + GMAIL + '.enabled=false']) : mailOk(seat) ? [] : ['-c', 'apps.' + GMAIL + '.enabled=false']).concat(['-c', 'sandbox_workspace_write.writable_roots=[' + [jobs].concat(writeDirs(seat)).map(d => "'" + d + "'").join(',') + ']']);
   if (seat.kind === 'agy') { const dirs = [jobs].concat(writeDirs(seat)).flatMap(d => ['--add-dir', d]); if (!CFG.fence) return dirs;
     // Looks anywhere, changes only its own folders, runs the job line tool. NOT yet confirmed on the real tool (12-23: its quota ran out mid-test);
@@ -726,7 +725,7 @@ async function localTurn(seat, st, prompt) {
   if (!up && seat.managed) { emit({ t: 'think', text: 'Loading the model\u2026' }); up = await HAI.start(seat.homePort).catch(() => false); }   // the Room's own local AI: wait for it to load instead of sitting the turn out
   if (!up && seat.managed) return { text: '', err: 'its model did not start (' + HAI.problem(seat.homePort) + ')' };
   if (!up) return { text: '', err: 'This local AI is resting while something else has the graphics card, try again in 2 minutes' };
-  return runLocal(seat, st, prompt, { system: compact(seat) ? smallCharter(seat) : null, steer: helper ? null : steerOf(seat.id), see: seat.vision ? () => (spotEye[seat.id] && Date.now() - spotEye[seat.id].at < 240000 ? spotEye[seat.id].url : camera && Date.now() - camera.at < 5000 ? camera.url : null) : null, web: CFG.localWeb === false || !require('./browser.js').browser() ? null : { jasonUrls: messages.filter(m => m.from === 'you').slice(-50).flatMap(m => String(m.text).match(/https?:\/\/[^\s<>")\]]+/g) || []), changed: v => broadcast('web', v) }, chatDir: path.join(WORK, 'room-turns', 'local-chats'), ownDir: ownDir(seat), roomDir: __dirname, running, emit, timeoutMin: CFG.turnTimeoutMin });
+  return runLocal(seat, st, prompt, { system: compact(seat) ? smallCharter(seat) : null, steer: helper ? null : steerOf(seat.id), see: seat.vision ? () => (spotEye[seat.id] && Date.now() - spotEye[seat.id].at < 240000 ? spotEye[seat.id].url : camera && Date.now() - camera.at < 5000 ? camera.url : null) : null, web: CFG.localWeb === false || !require('./browser.js').browser() ? null : { jasonUrls: messages.filter(m => m.from === 'you').slice(-50).flatMap(m => String(m.text).match(/https?:\/\/[^\s<>")\]]+/g) || []), changed: v => broadcast('web', v) }, chatDir: path.join(WORK, 'room-turns', 'local-chats'), ownDir: seat.only || ownDir(seat), shut: seat.only ? (L => p => { let r = path.resolve(p); try { r = fs.realpathSync(r); } catch (e) {} return L.some(x => within(r, x.p)); })(shutFor(seat)) : null, roomDir: __dirname, running, emit, timeoutMin: CFG.turnTimeoutMin });
 }
 // One run at a time per seat id. Two at once would share the same turn files: the second wipes the first one's record,
 // the Room loses track of it, and a second copy of the mind starts working beside it.
@@ -1441,6 +1440,22 @@ function folderCheck(d, level) {   // -> { dir, warn, sure } or { err }. "sure" 
 const closedDirs = () => { const e = process.env, home = os.homedir(), L = [e.APPDATA && path.dirname(e.APPDATA), e.CLAUDE_CONFIG_DIR, e.CODEX_HOME].concat(['.ssh', '.aws', '.gnupg', '.azure', '.kube', '.docker', '.claude', '.codex', '.gemini', '.grok'].map(n => path.join(home, n))), out = [];
   for (const p of L) { let r; try { r = p && fs.existsSync(p) ? fs.realpathSync(p) : null; } catch (x) { r = null; } if (!r || out.some(o => o.toLowerCase() === r.toLowerCase())) continue; if (Object.keys(settings.owners || {}).some(o => (settings.owners[o] === 'all' || settings.owners[o] === 'look') && within(r, o))) continue; out.push(r); }
   return out; };
+// The same list for one turn's file rules. A refusal always wins over a permission, and an installed Room lives inside one of these
+// folders, so a closed folder that holds something this turn needs is closed piece by piece around it instead of as a whole.
+function shutFor(seat) {
+  const real = p => { try { return fs.realpathSync(p); } catch (e) { return path.resolve(p); } };
+  const keep = (seat.only ? [seat.only, path.join(INBOX, seat.id + '.md')] : [WORK, HERE.replace(/\//g, '\\')].concat(writeDirs(seat), sharedDirs(), lookDirs())).filter(Boolean).map(real), out = [];
+  const go = (d, deep) => { const low = d.toLowerCase(); if (keep.some(k => k.toLowerCase() === low)) return;
+    if (deep > 12 || !keep.some(k => within(k, d))) { let dir = true; try { dir = fs.statSync(d).isDirectory(); } catch (e) {} out.push({ p: d, dir }); return; }
+    let L = []; try { L = fs.readdirSync(d); } catch (e) { out.push({ p: d, dir: true }); return; } for (const n of L) go(path.join(d, n), deep + 1); };
+  const L = closedDirs().concat(seat.only ? [real(DATA)] : []); for (const d of L) if (!L.some(o => o !== d && within(d, o))) go(d, 0);
+  return out;
+}
+// Claude's refusals go in a settings file: the list can be longer than a Windows command line allows.
+function claudeShut(seat) {
+  const f = path.join(DATA, 'claude-' + seat.id.replace(/[^\w-]/g, '') + '.json'), g = x => 'Read(//' + x.p[0].toLowerCase() + x.p.slice(2).replace(/\\/g, '/').replace(/[[\]]/g, '\\$&') + (x.dir ? '/**' : '') + ')';
+  fs.writeFileSync(f, JSON.stringify({ permissions: { deny: shutFor(seat).map(g) } }, null, 1)); return ['--settings', f];
+}
 const folderRule = seat => {
   if (!CFG.fence) return 'This PC is shared, like four people at one computer. Read data from anywhere. You may change files only in your own folder, ' + ownDir(seat) + (ownedBy(seat).length ? ', and in folders ' + CFG.you + ' made you the owner of: ' + ownedBy(seat).join(', ') : '') + (sharedDirs().length ? ', and in ' + sharedNote() : '') + '. Everything else is locked for you; if a change is needed elsewhere, ask its owner or ' + CFG.you + ' on the table.';
   const sh = sharedDirs(), lk = lookDirs(), mine = [ownDir(seat)].concat(ownedBy(seat)), shut = closedDirs();
