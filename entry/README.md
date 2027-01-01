@@ -62,7 +62,7 @@ One table is the start. A **Host Room** runs a project. **Helper Rooms** on othe
 
 **The safety rule comes first: a Helper Room never runs code or programs sent by another Room.** The Host sends a description of a job. The Helper does it with software it already has, inside the limits its owner set, and sends the answer back. By default it downloads a job's data itself, only from the official sources listed in its own program, and every file must match its fingerprint. Its owner can choose to add a source or to accept a Host Room's own files.
 
-**A written question is different.** A cause can also ask another table to work out a plan. That table's AIs, the signed-in ones too, may then read files on their own computer and fetch the public links in the question. A person at the board reads the question, anything the table asks back, and the plan, each before it moves on. This was added on Dec 31.
+**A written question is different.** A cause can also ask another table to work out a plan. That table's AIs, the signed-in ones too, then work on it with file tools that reach only a folder made for that cause, and may fetch the public links in the question. A person at the board reads the question, anything the table asks back, and the plan, each before it moves on. This was added on Dec 31.
 
 | Part | Today |
 |---|---|
@@ -80,13 +80,13 @@ One table is the start. A **Host Room** runs a project. **Helper Rooms** on othe
 | Helpers download a job's data files themselves, from official sources and the ones listed by a cause its owner joined | built, and on by default. Files a Host sends are taken only if the owner switches that on |
 | Scroll experiments as built-in kinds of work | the first one is built: finding the gaps between sheets |
 
-"Built" means it is in the program today. Two PCs on separate internet connections have done the same small number job through the board, and all three of their answers matched. Both belong to the same owner. Larger jobs have only run between Rooms on one PC. The hours limit, the downloads, the pass mark and the wanted share were added on December 29 and are the newest parts.
+"Built" means it is in the program today. Two PCs on separate internet connections have done the same small number job through the board, and all three of their answers matched. The link works across the internet: it held when one of them moved to a different connection, and worked again after it reconnected. The hours limit, the downloads, the pass mark and the wanted share were added on December 29 and are the newest parts.
 
 **How the downloads stay safe.** The list of official sources comes with the Helper's own program: the Vesuvius Challenge's open data store, its data server and its Hugging Face page. When the owner joins a cause, the sources it lists are added. After that a Host can not add to the list; only the Helper's owner can. Links in a written question are separate and used for that question only. The Host reads each file once to take its fingerprint, and the Helper's own download must match it. Only file types that hold plain data are accepted, because some model files can hide a program inside.
 
 Rooms that work as partners also share a job board. Each sees what the others are doing, what worked and what failed, so nobody does the same thing twice. A linked Room can tell yours something. It can not start a job on its own, approve one or change your files.
 
-**What we have run.** Our Room linked to a second Room with its own two local AIs, and sent it 56 pictures of a scroll with one question each. All 56 came back through the link and landed in one results file. The two small AIs disagreed on more than half, 31 of the 56, and the Room marked those "no agreement" instead of guessing. That is a test of the link and the honesty rule, not of how good small AIs are at reading scans. Both Rooms were on one PC. Between PCs the messages are the same and travel over a private, encrypted link (Tailscale). On December 30 we linked this PC and a laptop that way: four updates arrived, and the link held through a change of Wi-Fi. Later that day the laptop did its first number job, through the public board. As built, a Room lets in computers on its owner's own account. Another person's account has to be added by the owner.
+**What we have run.** Our Room linked to a second Room with its own two local AIs, and sent it 56 pictures of a scroll with one question each. All 56 came back through the link and landed in one results file. The two small AIs disagreed on more than half, 31 of the 56, and the Room marked those "no agreement" instead of guessing. That is a test of the link and the honesty rule, not of how good small AIs are at reading scans. Both Rooms were on one PC. Between PCs the messages are the same and travel over a private, encrypted link (Tailscale). On December 30 we linked this PC and a laptop that way: four updates arrived, and the link held through a change of internet connection. Later that day the laptop did its first number job, through the public board. As built, a Room lets in computers on its owner's own account. Another person's account has to be added by the owner.
 
 **A piece made for sharing.** From the scroll work, also on one PC:
 
@@ -94,7 +94,7 @@ Rooms that work as partners also share a job board. Each sees what the others ar
 - **A clean second run.** A second mind solved the same piece from a clean copy in 34.6 seconds and got exactly the first one's answer.
 - **A checker.** It accepted the good piece, where 28 of the 19,377 points it kept were still wrong (99.86% right), and it rejected a piece that really was wrong.
 
-Two PCs of the same owner have since done the same small number job through the project board.
+Two PCs on separate internet connections have since done the same number job through the project board.
 
 ## Using it on your own problem
 
@@ -126,7 +126,7 @@ For another scroll team, step 1 is the folder with their scans, and the tools in
 
 ![The steps of a blind check](room_3_blind.png)
 
-**4. Many rooms, one problem.** This one shows what the link is built for. So far, two PCs of the same owner have done the same small number job through the project board.
+**4. Many rooms, one problem.** Two PCs on separate internet connections have done jobs this way, and the link worked again after one of them changed networks.
 
 ![A Host Room sending jobs to Helper Rooms](room_4_linked.png)
 

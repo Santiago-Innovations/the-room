@@ -68,7 +68,8 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
   // companies report one total per account, so the split is an estimate from how much each session sent and received.
   const mine = path.join(LEDGER, H.id + '.json'); let led = { name: H.name, seats: {} }, dirty = false;
   try { led = Object.assign(led, JSON.parse(fs.readFileSync(mine, 'utf8'))); } catch (e) {}
-  function spend(seatId, n) { if (!(n > 0)) return; const h = Math.floor(Date.now() / 3600000), s = led.seats[seatId] = led.seats[seatId] || {}; s[h] = Math.round((s[h] || 0) + n); dirty = true; }
+  const own = id => !!(H.own && H.own(id));   // an account only this room uses: its numbers never mix with those of the shared one
+  function spend(seatId, n) { if (!(n > 0)) return; if (own(seatId)) seatId += '~own'; const h = Math.floor(Date.now() / 3600000), s = led.seats[seatId] = led.seats[seatId] || {}; s[h] = Math.round((s[h] || 0) + n); dirty = true; }
   function ledger() {
     const now = Math.floor(Date.now() / 3600000), order = ['main'].concat(read().map(x => x.id)), out = []; let files = []; try { files = fs.readdirSync(LEDGER).filter(f => f.endsWith('.json')); } catch (e) {}
     for (const f of files) {
@@ -102,16 +103,16 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
   const limits = () => { try { return JSON.parse(fs.readFileSync(LIM, 'utf8')); } catch (e) { return {}; } };
   function setLimit(room, seat, pct) { const all = limits(), n = Math.round(+pct); all[room] = all[room] || {}; if (n > 0 && n < 100) all[room][seat] = n; else delete all[room][seat]; fs.writeFileSync(LIM + '.tmp', JSON.stringify(all)); fs.renameSync(LIM + '.tmp', LIM); }
   const SEENME = path.join(SEEN, H.id + '.json'); let said = {}; try { said = JSON.parse(fs.readFileSync(SEENME, 'utf8')); } catch (e) {}
-  function report(usage) { let ch = false; for (const [id, u] of Object.entries(usage)) { const w = u && u.unifiedWindows; if (!w) continue; const t = JSON.stringify(w); if (said[id] && JSON.stringify(said[id].w) === t) continue; said[id] = { w, at: Date.now() }; ch = true; } if (ch) try { fs.writeFileSync(SEENME, JSON.stringify(said)); } catch (e) {} }
+  function report(usage) { let ch = false; for (const [id, u] of Object.entries(usage)) { const w = u && u.unifiedWindows; if (!w) continue; const t = JSON.stringify(w); if (said[id] && JSON.stringify(said[id].w) === t) continue; said[id] = { w, at: Date.now(), own: own(id.replace(/(-desk)?-(note|check|side)$/, '')) || undefined }; ch = true; } if (ch) try { fs.writeFileSync(SEENME, JSON.stringify(said)); } catch (e) {} }
   const ms = t => !t ? 0 : t < 1e12 ? t * 1000 : t;
   function accounts() {   // the newest number any room here was given, for the longest window the company counts
     const best = {}; let files = []; try { files = fs.readdirSync(SEEN); } catch (e) {}
     for (const f of files) { let j; try { j = f === H.id + '.json' ? said : JSON.parse(fs.readFileSync(path.join(SEEN, f), 'utf8')); } catch (e) { continue; }
-      for (const [raw, x] of Object.entries(j)) { const id = raw.replace(/(-desk)?-(note|check|side)$/, ''), k = ['seven_day', 'thirty_day'].find(q => x.w[q] && typeof x.w[q].utilization === 'number'); if (!k || (best[id] && best[id].at >= x.at)) continue;
+      for (const [raw, x] of Object.entries(j)) { if (x.own && !(f === H.id + '.json')) continue; const id = raw.replace(/(-desk)?-(note|check|side)$/, ''), k = ['seven_day', 'thirty_day'].find(q => x.w[q] && typeof x.w[q].utilization === 'number'); if (!k || (own(id) && !x.own) || (!own(id) && x.own) || (best[id] && best[id].at >= x.at)) continue;
         const v = x.w[k], ends = ms(v.resetsAt || v.resets_at), over = ends && ends < Date.now(); best[id] = { at: x.at, k, used: over ? 0 : Math.min(100, v.utilization <= 1 ? v.utilization * 100 : v.utilization), ends: over ? 0 : ends }; } }
     return best;
   }
-  function shares(seat, acc) {   // each room's part of what this account used since its week (or month) began
+  function shares(seat, acc) { if (own(seat)) return id => id === H.id ? acc.used : 0;   // each room's part of what this account used since its week (or month) began
     const from = Math.floor(((acc.ends || Date.now()) - (acc.k === 'thirty_day' ? 30 : 7) * 86400000) / 3600000), sum = {}; let all = 0, files = []; try { files = fs.readdirSync(LEDGER).filter(f => f.endsWith('.json')); } catch (e) {}
     for (const f of files) { const id = f.slice(0, -5); let j; try { j = id === H.id ? led : JSON.parse(fs.readFileSync(path.join(LEDGER, f), 'utf8')); } catch (e) { continue; } const n = Object.entries((j.seats || {})[seat] || {}).reduce((a, [h, v]) => a + (+h >= from ? v : 0), 0); sum[id] = n; all += n; }
     return id => all ? acc.used * (sum[id] || 0) / all : 0;
@@ -124,10 +125,13 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
     let s = read().find(x => x.cause === project && !x.gone);
     if (!s) { const L = read(), used = [H.mainName].concat(L.map(x => x.name)).map(n => n.toLowerCase()); let n = String(name || 'A cause').replace(/[\x00-\x1f"<>|\\\/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 36) || 'A cause'; for (let i = 2, b = n; used.includes(n.toLowerCase()); i++) n = b + ' ' + i;
       const r = await act({ do: 'new', name: n, seats, lead, about: 'Works for a cause' }, { project, name: String(name || 'A cause').slice(0, 60) }); if (r.err) throw new Error(r.err); s = read().find(x => x.id === r.id); }
-    else if (!await open(s.port)) { const r = await act({ do: 'start', id: s.id }); if (r.err && !/already/.test(r.err)) throw new Error(r.err); }
+    else if (!await open(s.port)) { try { const f = path.join(s.dir, 'room.config.json'), c = JSON.parse(fs.readFileSync(f, 'utf8')); for (const x of c.seats) { const y = H.CFG.seats.find(z => z.id === x.id); if (y) { x.env = y.env; if (y.env0) x.env0 = y.env0; else delete x.env0; } } fs.writeFileSync(f, JSON.stringify(c, null, 2)); } catch (e) {}   // it helps with the accounts this room uses now
+      const r = await act({ do: 'start', id: s.id }); if (r.err && !/already/.test(r.err)) throw new Error(r.err); }
     return { id: s.id, port: s.port, dir: s.dir, work: s.work };
   }
   const causeRoom = project => { const s = read().find(x => x.cause === project && !x.gone); return s ? { id: s.id, port: s.port, dir: s.dir, work: s.work, name: s.name } : null; };
   const full = () => read().length >= 8;
-  return { full, ofCause, causeRoom, up: open, list, act, spend, ledger, stopAll, report, limitOf, use, setLimit };
+  const causes = () => read().filter(x => x.cause && !x.gone);
+  const dirs = () => read().map(x => x.dir).filter(Boolean);
+  return { dirs, causes, full, ofCause, causeRoom, up: open, list, act, spend, ledger, stopAll, report, limitOf, use, setLimit };
 };

@@ -440,5 +440,5 @@ module.exports = function makeRooms(H) {
     changed(); if (b.do !== 'code') sync().catch(() => { syncing = false; });
     return out();
   }
-  return { ownerSays: LEND.ownerSays, answerBack: async (id, t) => { const n = BOARD.askNo(id); await BOARD.answerBack(id, t, true); return n; }, askCause: (id, need, q, who) => BOARD.draft(id, need, q, '', who), version: H.version || '', ask, answer, link, line: (st, fresh) => BOARD.line(st, fresh) + line(st, fresh), claim, act, out, fileRoute, offer, propose, _sync: sync };
+  return { helping: LEND.helping, ownerSays: LEND.ownerSays, answerBack: async (id, t) => { const n = BOARD.askNo(id); await BOARD.answerBack(id, t, true); return n; }, askCause: (id, need, q, who) => BOARD.draft(id, need, q, '', who), version: H.version || '', ask, answer, link, line: (st, fresh) => BOARD.line(st, fresh) + line(st, fresh), claim, act, out, fileRoute, offer, propose, _sync: sync };
 };
