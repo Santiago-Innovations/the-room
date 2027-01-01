@@ -1,5 +1,10 @@
 # The Room: what changed
 
+## 1.57
+
+- **The page rests properly.** When you leave it alone, every kind of background slows down, and after 15 minutes nothing moves until you are back.
+- **Bring back an earlier ship or home.** Open an AI's card and press "Last ship" or "Last home". Press again for the newer one.
+
 ## 1.56
 
 - **Less memory.** A local AI that has been quiet for a while gives its memory back and loads again when it is needed.

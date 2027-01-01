@@ -1891,7 +1891,18 @@ function drawnFor(seat, what) { const z = seatState[seat.id]; if (!z.drawFor) re
 function drawWrong(seat, err) { const z = seatState[seat.id]; z.jobNotes = (z.jobNotes || []).concat(err); if (drawOpen(z) && !z.drawFor.miss) { z.drawFor.miss = true; z.wake = true; setTimeout(kick, 400); } saveSeats(); return ''; }
 const askedOwn = z => { if (drawOpen(z)) z.drawFor.own = true; };
 // the last place and ship of each seat are kept when a new one is saved, so a bad one can be brought back
-const keepLast = (what, id) => { const now = (settings[what] || {})[id]; if (now && now.at) (settings.lastDrawn = settings.lastDrawn || {})[id + '|' + what] = now; };
+const keepLast = (what, id) => { const now = (settings[what] || {})[id]; if (!now || !now.at) return; const L = settings.lastDrawn = settings.lastDrawn || {}, k = id + '|' + what;
+  // a second go within ten minutes is the same redraw: the one from before it stays the last one. One the owner brought back is never a first try.
+  if (L[k] && Date.now() - now.at < 600000 && (settings.broughtBack || {})[k] !== now.at) return;
+  L[k] = now; };
+// The owner liked the earlier ship or place better: the two change places, so pressing it again brings the newer one back.
+function drawnBack(id, what) {
+  const k = id + '|' + what, L = settings.lastDrawn || {}, s = SEATS.find(x => x.id === id); if (!['spots', 'crafts'].includes(what) || !s || !Object.hasOwn(L, k)) return { err: 'There is no earlier one.' };
+  if (what === 'spots' && SPOT_DRAWN.includes(id)) return { err: 'That place was drawn by hand, so it stays.' };
+  const all = settings[what] = settings[what] || {}, old = L[k], now = all[id]; all[id] = Object.assign({}, old, { at: Date.now() }); (settings.broughtBack = settings.broughtBack || {})[k] = all[id].at; if (now) L[k] = now; else delete L[k];
+  if (what === 'spots') { delete all[id].shot; settings.spotsV = (settings.spotsV || 0) + 1; try { fs.unlinkSync(path.join(IMG_DIR, 'spot-' + id + '.png')); } catch (e) {} }
+  saveSettings(); broadcast('spots', spotsOut()); return { ok: true, name: old.name || '' };
+}
 function askDrawFor() {
   if (NEEDS_SETUP || settling || CFG.cause || settings.interview === 'on' || Object.keys(busy).length) return; const last = messages[messages.length - 1]; if (last && Date.now() - last.ts < (+process.env.ROOM_DRAW_WAIT || 15000)) return;
   const D = settings.drawnFor = settings.drawnFor || {}, can = SEATS.filter(x => x.enabled !== false && !isLocal(x) && !isOut(x.id) && !(CAUSE && CAUSE.muted(x.id)));
@@ -1954,7 +1965,7 @@ let settling = null;
 setInterval(() => { if (!NEEDS_SETUP && !settling && settings.interview !== 'on' && !Object.keys(busy).length && SEATS.some(x => x.kind === 'local' && sat(x.id) === undefined && !(settings.spotAsked || {})[x.id] && !(settings.spots || {})[x.id] && !SPOT_DRAWN.includes(x.id) && messages.some(m => m.from === x.id))) settle(false); }, 45000).unref();   // a local AI that has been woken now picks its name and its place
 function settle(force, then) {
   if (settling) return 0;
-  if (force) { settings.spots = {}; settings.crafts = {}; settings.craftTries = {}; settings.spotsV = (settings.spotsV || 0) + 1; settings.nameFree = true; settings.spotLooks = {}; for (const x of SEATS) if (x.enabled !== false) delete seatState[x.id].name; saveSeats(); saveSettings(); broadcast('spots', spotsOut()); broadcast('init', initPayload()); }
+  if (force) { for (const x of SEATS) for (const w of ['spots', 'crafts']) keepLast(w, x.id); settings.spots = {}; settings.crafts = {}; settings.craftTries = {}; settings.spotsV = (settings.spotsV || 0) + 1; settings.nameFree = true; settings.spotLooks = {}; for (const x of SEATS) if (x.enabled !== false) delete seatState[x.id].name; saveSeats(); saveSettings(); broadcast('spots', spotsOut()); broadcast('init', initPayload()); }
   const from = lastN(), ids = askSpots(force); if (!ids.length) { if (then) then(); return 0; }
   settling = { ids, from, at: Date.now() };
   const t = setInterval(() => {
@@ -1989,7 +2000,7 @@ function spotShot(b) {
     : 'This is the finished place. Say one short line about it, or reply PASS.'));
   z.wake = true; saveSeats(); setTimeout(kick, 200); return { ok: true };
 }
-const spotsOut = () => ({ crafts: settings.crafts || {}, v: settings.spotsV || 0, spots: settings.spots || {}, keep: SPOT_DRAWN });
+const spotsOut = () => ({ crafts: settings.crafts || {}, v: settings.spotsV || 0, spots: settings.spots || {}, keep: SPOT_DRAWN, last: Object.keys(settings.lastDrawn || {}).filter(k => { const [id, w] = k.split('|'); return w !== 'spots' || !SPOT_DRAWN.includes(id); }) });
 // ---------- the setup interview: one mind asks what this table is for, then the owner checks the result ----------
 // It runs once in a new Room and once in each new session. While it runs only the asking mind answers; the others read
 // the whole thing afterwards and get one look at what was set up.
@@ -2890,6 +2901,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url === '/backdrop/set') { if (remote) return json(res, { err: 'Change this on the PC.' }, 403); const b = await readBody(req); return json(res, BACK.set(b || {})); }
     if (req.method === 'GET' && url === '/spots') return json(res, spotsOut());
     if (req.method === 'POST' && url === '/spots/shot') return json(res, remote ? { ok: false } : spotShot(await readBody(req)));
+    if (req.method === 'POST' && url === '/drawn/back') { const b = await readBody(req) || {}; return json(res, drawnBack(String(b.id || ''), String(b.what || ''))); }
     if (req.method === 'POST' && url === '/crafts/ask') return json(res, settling ? { err: 'They are already busy with that.' } : Object.keys(busy).some(k => busy[k]) ? { err: 'Somebody is working. Try again when the table is quiet.' } : { ok: true, asked: askCrafts() });
     if (req.method === 'POST' && url === '/spots/ask') return json(res, SPOT_DRAWN.length ? { err: 'The places in this Room were drawn by hand, so they stay.' } : settling ? { err: 'They are already settling in.' } : Object.keys(busy).some(k => busy[k]) ? { err: 'The table is busy. Try again when it is quiet.' } : { asked: settle(true) });
     if (req.method === 'GET' && url === '/history') { const b = +q.get('before') || 0, i = messages.findIndex(m => m.n >= b), e = i < 0 ? messages.length : i, s = Math.max(0, e - PAGE_MSGS); return json(res, { messages: messages.slice(s, e), more: s > 0 }); }

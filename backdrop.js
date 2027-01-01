@@ -83,7 +83,14 @@ module.exports = function (d) {
     if (x && x.enabled !== false && !d.isOut(x.id) && (h.tries || 0) < 3) { s.run = { phase: 'draw', at: Date.now(), ideas: { [x.id]: h.idea || h.title }, votes: {}, tried: [x.id], artist: x.id, order: [x.id], fixes: (h.tries || 0) + 1 }; note(x, 'Your background "' + h.title + '" did not run in the page. The error was:\n' + String(log || '').slice(0, 1500) + '\nLine numbers count from the first line of what you sent. Fix it and send the whole scene again with [[backdrop: ' + h.title + ']] ... [[/backdrop]].'); }
     go(); }
   // a shader drawing is always shown in today's frame, so one saved long ago also slows down and fits itself to a small card
-  const page = f => { const t = fs.readFileSync(f, 'utf8'), m = t.match(/<script id="scene" type="x-shader\/x-fragment">([\s\S]*?)<\/script>/); return m ? fs.readFileSync(path.join(__dirname, 'backdrop_frame.html'), 'utf8').replace('/*SCENE*/', () => m[1]) : t; };
+  // Any other drawing (an SVG, or a page with its own script) gets this put in front as it is sent out: when the Room's page has
+  // been left alone, moving pictures stand still and a script draws four times a second.
+  const REST = '<script>(function(){var slow=false,stop=false,wait=[],held=[],R=window.requestAnimationFrame.bind(window),C=window.cancelAnimationFrame.bind(window);'
+    + 'window.requestAnimationFrame=function(f){if(stop){var n=-1e9-wait.length;wait.push([n,f]);return n}return slow?-setTimeout(function(){R(f)},250):R(f)};window.cancelAnimationFrame=function(i){i<=-1e9?wait=wait.map(function(w){return w[0]===i?[0]:w}):i<0?clearTimeout(-i):C(i)};'
+    + 'addEventListener("message",function(e){if(e.source!==parent||!e.data||typeof e.data!=="object"||!("bdcalm" in e.data))return;var s=!!e.data.bdcalm,h=+e.data.bdcalm>2;if(stop&&!h){stop=false;wait.forEach(function(w){if(w[1])R(w[1])});wait=[]}stop=h;if(s===slow)return;slow=s;try{if(s){held=document.getAnimations().filter(function(a){return a.playState==="running"});held.forEach(function(a){a.pause()})}else{held.forEach(function(a){a.play()});held=[]}}catch(x){}'
+    + '[].forEach.call(document.querySelectorAll("svg"),function(v){try{s?v.pauseAnimations():v.unpauseAnimations()}catch(x){}})})})()</script>';
+  const calmed = t => { const m = t.match(/<head[^>]*>/i) || t.match(/<html[^>]*>/i) || t.match(/<!doctype[^>]*>/i), i = m ? m.index + m[0].length : 0; return t.slice(0, i) + REST + t.slice(i); };
+  const page = f => { const t = fs.readFileSync(f, 'utf8'), m = t.match(/<script id="scene" type="x-shader\/x-fragment">([\s\S]*?)<\/script>/); return m ? fs.readFileSync(path.join(__dirname, 'backdrop_frame.html'), 'utf8').replace('/*SCENE*/', () => m[1]) : calmed(t); };
   const file = id => { const f = path.join(DIR, String(id).replace(/[^\w-]/g, '') + '.html'); return fs.existsSync(f) ? f : ''; };
   setInterval(() => { try { const s = S(); if (s.run) step(); else if (s.on !== false && !s.pin && Date.now() - (s.last || 0) > DAY && d.ready()) start(); } catch (e) {} }, 60000);
   return { start, idea, vote, drawn, state, set, file, page, failed };
