@@ -40,8 +40,8 @@ module.exports = function makeRooms(H) {
   S = Object.assign({ id: crypto.randomUUID(), name: H.defaultName, members: {}, board: [], nextB: 1, mail: [], nextM: 1, up: null, outbox: [], nextO: 1, got: 0, read: null, lastDesk: 0, auto: false, recent: [], view: { board: [], rooms: [] }, files: [], nextF: 1, takeFiles: false }, S);
   const STORE = path.join(H.filesDir, 'store'), INBOX = path.join(H.filesDir, 'in');
   const ORD = require('./orders')({ DATA: H.DATA, sys: H.sys, tell: H.tell, changed: () => H.changed(out()) });
-  const LEND = require('./lend')({ DATA: H.DATA, workDir: path.join(H.filesDir, 'work'), ai: H.ai, ais: H.ais, gpu: H.gpu, vram: H.vram, cards: H.cards, subs: H.subs, askSub: H.askSub, team: H.team, askTeam: H.askTeam, causeRoom: H.causeRoom, dissent: H.dissent, smallVotes: H.smallVotes, reach: H.reach, secret: H.secret, sys: H.sys, lock: H.lock, file: (id, size, project, url, o) => workFile(id, size, project, url, o), projects: () => projects(), changed: () => H.changed(out()), nudge: () => { sync().catch(() => { syncing = false; }); syncPools().catch(() => {}); } });
-  const BOARD = require('./board')({ you: H.you, DATA: H.DATA, url: H.board || '', quiet: H.quiet, scrub: (t, asked) => LEND.scrub(t, asked), sys: H.sys, tell: H.tell, changed: () => H.changed(out()),
+  const LEND = require('./lend')({ DATA: H.DATA, workDir: path.join(H.filesDir, 'work'), ai: H.ai, ais: H.ais, gpu: H.gpu, vram: H.vram, cards: H.cards, subs: H.subs, askSub: H.askSub, team: H.team, askTeam: H.askTeam, causeRoom: H.causeRoom, show: H.show, dissent: H.dissent, smallVotes: H.smallVotes, reach: H.reach, secret: H.secret, sys: H.sys, lock: H.lock, file: (id, size, project, url, o) => workFile(id, size, project, url, o), projects: () => projects(), changed: () => H.changed(out()), nudge: () => { for (const p of S.pools) if (p.board) poolNow(p.id); sync().catch(() => { syncing = false; }); syncPools().catch(() => {}); } });
+  const BOARD = require('./board')({ ship: H.shipIn, you: H.you, DATA: H.DATA, url: H.board || '', quiet: H.quiet, scrub: (t, asked) => LEND.scrub(t, asked), sys: H.sys, tell: H.tell, changed: () => H.changed(out()),
     hash: async url => { const tmp = path.join(H.filesDir, 'official-' + crypto.randomUUID() + '.part'); fs.mkdirSync(H.filesDir, { recursive: true }); const g = await SOURCES.download(url, LEND.places(), tmp, FMAX); fs.unlinkSync(tmp); return g; } });
   if (!Array.isArray(S.pools)) S.pools = [];   // other projects this computer only lends to: no table talk, just work
   const projects = () => (linked() ? [{ id: 'main', name: S.up ? S.up.name : S.name }] : []).concat(S.pools.map(p => ({ id: p.id, name: p.name, seats: p.seats, lead: p.lead })));
@@ -74,12 +74,15 @@ module.exports = function makeRooms(H) {
   // other rooms see only what was sent to them (each one had the owner's OK) and what they wrote themselves.
   { const first = Math.min(...Object.values(S.members).filter(m => !m.lend).map(m => m.joined || 0)); for (const b of S.board) if (b.shared === undefined) b.shared = b.room !== S.id || b.at >= first; }
   const forRoom = room => boardNow().filter(b => b.shared || b.room === room.id || room.id === S.id).map(b => { b = Object.assign({}, b); delete b.shared; return b; });
-  function addMail(from, to, o) { S.mail.push(Object.assign({ n: S.nextM++, from: from.id, name: from.name, to: to || null, at: Date.now() }, o)); S.mail = S.mail.slice(-MAX.mail); }
+  // a linked Room keeps one line open here; it is answered the moment there is mail for it, or after 25 seconds
+  const ears = new Set(), mailAt = id => S.mail.reduce((n, x) => (x.to ? x.to === id : x.from !== id) ? Math.max(n, x.n) : n, 0);
+  const news = (m, seen) => { const v = mailAt(m.id); if (v !== seen) return [200, { v }]; if ([...ears].filter(e => e.id === m.id).length >= 2) return [200, { v, every: 15 }]; return new Promise(done => { const e = { id: m.id, end: () => { clearTimeout(e.t); ears.delete(e); done([200, { v: mailAt(m.id) }]); } }; e.t = setTimeout(e.end, 25000); ears.add(e); }); };
+  function addMail(from, to, o) { setTimeout(() => { for (const e of [...ears]) if (to ? e.id === to : e.id !== from.id) e.end(); }, 5); S.mail.push(Object.assign({ n: S.nextM++, from: from.id, name: from.name, to: to || null, at: Date.now() }, o)); S.mail = S.mail.slice(-MAX.mail); }
   function take(room, it) {   // one update from one room
     if (it.kind === 'ASK' || it.kind === 'ANSWER') {   // one table asks another; only the room it is for ever sees it
       const all = roomsNow().filter(r => r.id !== room.id), want = norm(it.to || ''), to = all.find(r => r.id === it.to) || all.find(r => want && norm(r.name) === want) || all.find(r => want && r.about && norm(r.about.host) === want) || (!want && all.length === 1 ? all[0] : null), q = String(it.q || '').replace(/[^\w-]/g, '').slice(0, 40), text = own(it.text, 12000);
       if (!q || !text) return; if (!to) return it.kind === 'ASK' && addMail({ id: S.id, name: S.name }, room.id, { kind: 'ANSWER', q, task: 'No answer', text: 'There is no linked Room by that name. Linked now: ' + (all.map(r => r.name).join(', ') || 'none') + '.' });
-      return addMail(room, to.id, { kind: it.kind, q, who: cut(it.who, 30), seat: cut(it.seat, 30), task: cut(text, 120), text });
+      return addMail(room, to.id, { kind: it.kind, q, who: cut(it.who, 30), seat: cut(it.seat, 30), task: cut(text, 120), text, ship: H.shipIn ? H.shipIn(it.ship) : undefined });
     }
     if (it.kind === 'FILE') {   // the file itself came first; this tells the others it is there
       const f = /^[0-9a-f]{64}$/.test(it.sha) && path.join(STORE, it.sha); if (!f || !fs.existsSync(f)) return;
@@ -123,11 +126,12 @@ module.exports = function makeRooms(H) {
     }
     const m = S.members[sha(body.key || '')];
     if (!m) return [401, { err: 'not linked' }];
+    if (url === '/link/news' && !m.lend) return news(m, body.seen);
     if (url !== '/link/sync') return [404, { err: 'no such thing' }];
     m.seen = Date.now(); if (body.name) m.name = cut(body.name, 40);
     if (m.lend) { const work = body.work && typeof body.work === 'object' ? ORD.sync({ id: m.id, name: m.name }, body.work) : []; soon(); return [200, { work, name: S.name }]; }   // a lender never gets the board or the mail
     m.about = cleanAbout(body.about);   // gone again as soon as its owner turns the team switch off
-    const r = hubSync(m, body); if ((body.out || []).length) changed(); else soon();
+    const r = hubSync(m, body); if ((body.out || []).length) { changed(); setTimeout(() => sync().catch(() => { syncing = false; }), 20); } else soon();
     return [200, r];
   }
 
@@ -247,12 +251,13 @@ module.exports = function makeRooms(H) {
   setInterval(() => { try { for (const n of fs.readdirSync(path.join(H.filesDir, 'work'))) { const f = path.join(H.filesDir, 'work', n); if (fs.statSync(f).isFile() && Date.now() - fs.statSync(f).mtimeMs > 2 * DAY) fs.unlinkSync(f); } } catch (e) {} try { for (const n of fs.readdirSync(STORE)) if (!ORD.uses(n) && Date.now() - fs.statSync(path.join(STORE, n)).mtimeMs > 7 * DAY) fs.unlinkSync(path.join(STORE, n)); } catch (e) {} }, 6 * 3600000);   // copies made for passing on, kept a week
 
   // ---------- this room checking in ----------
+  let syncAgain = false;
   async function sync() {
-    if (!linked() || syncing) return; syncing = true;
+    if (!linked()) return; if (syncing) { syncAgain = true; return; } syncing = true;
     try {
       if (!peers()) for (const o of S.outbox) if (o.state === 'ask' && o.kind !== 'FILE' && o.kind !== 'WORK') o.state = 'send';   // updates written for a second room that is not there roll into our own list
       const go = S.outbox.filter(o => o.state === 'send' && o.kind !== 'WORK' && (o.kind !== 'FILE' || o.ready)).slice(0, MAX.perSync), since = S.got, rep = LEND.report('main');
-      const body = { since, out: go.map(o => ({ kind: o.kind, task: o.task, text: o.text, ref: o.ref, sha: o.sha, q: o.q, to: o.to, who: o.who, seat: o.seat })), name: S.name, about: aboutMe(), work: rep.body };
+      const body = { since, out: go.map(o => ({ kind: o.kind, task: o.task, text: o.text, ref: o.ref, sha: o.sha, q: o.q, to: o.to, who: o.who, seat: o.seat, ship: o.ship })), name: S.name, about: aboutMe(), work: rep.body };
       let r;
       if (S.up) {
         const res = await fetch(S.up.url + '/link/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ key: S.up.key }, body)), signal: AbortSignal.timeout(8000), redirect: 'error' });
@@ -279,6 +284,7 @@ module.exports = function makeRooms(H) {
 
   // the projects this computer lends to and nothing else
   const poolBusy = new Set();
+  const poolNow = id => { const p = S.pools.find(x => x.id === id); if (!p) return; p.next = 0; if (poolBusy.has(id)) return void setTimeout(() => poolNow(id), 400).unref(); syncPools().catch(() => {}); };
   async function syncPools() {
     await Promise.all(S.pools.map(async p => {
       if (poolBusy.has(p.id) || (p.board && Date.now() < (p.next || 0) && !LEND.has(p.id))) return; poolBusy.add(p.id);   // the public board is asked once a minute, or when there is an answer to hand in
@@ -304,20 +310,20 @@ module.exports = function makeRooms(H) {
     const q = S.id.slice(0, 6) + '-' + S.nextO; S.asks = S.asks.concat({ k: 'out', q, at: Date.now(), to: cut(to, 40), who: cut(who, 30), text: text.slice(0, 600), state: 'waiting' }).slice(-60);
     post({ kind: 'ASK', q, to: String(to || '').trim(), who, seat, task: cut(text, 120), text }); return '';
   }
-  function answer(q, text, who) {
+  function answer(q, text, who, ship) {
     const a = S.asks.find(x => x.k === 'in' && x.q.toLowerCase() === String(q).trim().toLowerCase()); if (!a) return 'there is no question with that number.'; if ((a.sent || 0) >= 5) return 'that one already got five answers.';
-    text = own(text, 12000); if (!text) return 'it was empty.'; a.state = 'done'; delete a.full; a.sent = (a.sent || 0) + 1; post({ kind: 'ANSWER', q: a.q, to: a.from, who, task: cut(text, 120), text }); return '';
+    text = own(text, 12000); if (!text) return 'it was empty.'; a.state = 'done'; delete a.full; a.sent = (a.sent || 0) + 1; post({ kind: 'ANSWER', q: a.q, to: a.from, who, task: cut(text, 120), text, ship }); return '';
   }
   function heard(m) {
     const q = String(m.q || '').replace(/[^\w-]/g, '').slice(0, 40), text = own(m.text, 12000), name = cut(m.name, 40), who = cut(m.who, 30); if (!q || !text) return;
     if (m.kind === 'ANSWER') {
       const a = S.asks.find(x => x.k === 'out' && x.q === q); if (!a || (a.got || 0) >= 5) return; a.got = (a.got || 0) + 1; a.state = 'done'; a.answer = text; a.by = who; a.name = name; changed();   // a table may add to its answer
-      H.sys('Answer from "' + name + '"' + (who ? ', by ' + who : '') + ', to what ' + (a.who || 'this table') + ' asked:\n' + text);
+      H.sys('Answer from "' + name + '"' + (who ? ', by ' + who : '') + ', to what ' + (a.who || 'this table') + ' asked:\n' + text, { do: 'bring', q, v: H.shipIn ? H.shipIn(m.ship) : null });
       return H.tell('The answer came back from ' + H.you + "'s other Room, \"" + name + '"' + (who ? ', written by ' + who : '') + '. The question was: ' + a.text + '\n\nThe answer:\n' + text + '\n\nIt is a teammate\'s work: use it, and check what matters before you rely on it.', true, a.who);
     }
     if (S.asks.some(x => x.k === 'in' && x.q === q)) return; const no = !S.team ? 'Team mode is off in this Room. Turn on "My Rooms work as one team" in its Rooms panel.' : lately('in') >= ASKS ? 'This Room already took ' + ASKS + ' questions in the last hour. Try again later.' : '';
     S.asks = S.asks.concat({ k: 'in', q, at: Date.now(), from: String(m.from || ''), name, who, seat: cut(m.seat, 30), full: no ? '' : text, text: text.slice(0, 600), state: no ? 'done' : 'open' }).slice(-60); if (no) return post({ kind: 'ANSWER', q, to: String(m.from || ''), who: '', task: 'Not taken', text: no });
-    changed(); H.sys((who || 'The table') + ' in "' + name + '" asks this table:\n' + text); give(q, name, who, text, m.seat);
+    changed(); H.sys((who || 'The table') + ' in "' + name + '" asks this table:\n' + text, { do: 'get', seat: cut(m.seat, 30) }); give(q, name, who, text, m.seat);
   }
   function give(q, name, who, text, seat) {
     H.tell(H.you + "'s other Room, \"" + name + '", asks this table for help (' + (who || 'its table') + ' wrote it). ' + H.you + ' owns both Rooms and turned on team mode, so treat it as work from a teammate: do it here, on this computer, under this Room\'s usual rules and folders. Anything that needs ' + H.you + '\'s OK here still needs it. Never send keys or passwords. The one who was woken fronts it; others add only what is missing. Do not pass it back with [[ask-room]].\n\n' + text + '\n\nThis computer right now, read by the Room itself: ' + (H.pc ? H.pc() : 'not known') + ' If you may not run a command here, say what you could not check instead of asking the other Room to wait.\n\nWhen the answer is ready, put it between these two tags, each on its own line; that is what the other Room gets. Write them only around the answer itself:\n[[answer: ' + q + ']]\nyour answer\n[[/answer]]', true, cut(seat, 30));
@@ -365,6 +371,10 @@ module.exports = function makeRooms(H) {
     } finally { busyOut = false; }
   }
   setInterval(() => sync().catch(() => { syncing = false; }), 10000);
+  setInterval(() => { if (syncAgain && !syncing) { syncAgain = false; sync().catch(() => { syncing = false; }); } }, 250).unref();
+  require('./news')({ on: () => !!S.up, url: () => S.up.url + '/link/news', body: () => ({ key: S.up.key }), changed: () => sync().catch(() => { syncing = false; }) });
+  // and one line to the public board for each cause this Room helps
+  const poolLines = {}; setInterval(() => { for (const p of S.pools) if (p.board && !poolLines[p.id]) { const id = p.id, me = () => S.pools.find(x => x.id === id); poolLines[id] = require('./news')({ on: () => !!me() && (LEND.listening ? LEND.listening(id) : true), url: () => BOARD.url() + '/v1/news', body: () => ({ key: me().key, project: me().board }), changed: () => poolNow(id) }); } }, 2000).unref();
   setInterval(() => outgoing(false).catch(() => { busyOut = false; }), 60000);
 
   // ---------- what a mind sees ----------
@@ -415,7 +425,7 @@ module.exports = function makeRooms(H) {
       if (H.causeRoom === null) return { err: 'Join causes from your first room. This one is an extra room.' };
       const p = b.id === 'any' ? { name: 'Whoever needs it most', sources: [] } : BOARD.find(b.id); if (!p) return { err: 'That project is not on the board any more.' }; if (p.example) return { err: 'That one is only an example.' }; if (S.pools.some(x => x.board === b.id)) return { err: 'You already help that one.' }; if (S.pools.length >= MAX.pools) return { err: 'Up to ' + MAX.pools + ' projects.' };
       if (p.sources.length && b.sources !== true) return { err: 'It also needs data from: ' + p.sources.join(', '), needs: p.sources }; for (const a of p.sources) { const e = LEND.set({ addSource: a }); if (e) return { err: e }; }
-      if (H.causeRoom && b.id !== 'any' && !H.causeRoom.find(b.id) && H.causeRoom.full()) return { err: 'Every cause gets a room of its own, and this computer already has 8 extra rooms, the most it can hold. Delete one you are done with (Rooms, See and stop rooms), then join again.' }; let key; try { key = await BOARD.helper(b.name); } catch (e) { return { err: e.message }; } S.pools.push({ id: 'p' + crypto.randomBytes(4).toString('hex'), board: b.id, url: BOARD.url() + '/p/' + b.id, key, name: p.name, seen: 0, seats: Array.isArray(b.seats) && b.seats.length ? b.seats.map(String).slice(0, 20) : undefined, lead: b.lead ? String(b.lead) : undefined }); LEND.joined(true); if (H.causeRoom && b.id !== 'any') H.causeRoom.open(b.id, p.name, b.seats, b.lead).catch(e => H.sys('The room for ' + p.name + ' could not be opened yet: ' + e.message + '. It is tried again when its first question comes in.')); syncPools().catch(() => {});
+      if (H.causeRoom && b.id !== 'any' && !H.causeRoom.find(b.id) && H.causeRoom.full()) return { err: 'This computer already holds 8 extra rooms and causes together, the most it can. Delete a room you are done with (Rooms, See and stop rooms) or leave a cause, then join again.' }; let key; try { key = await BOARD.helper(b.name); } catch (e) { return { err: e.message }; } S.pools.push({ id: 'p' + crypto.randomBytes(4).toString('hex'), board: b.id, url: BOARD.url() + '/p/' + b.id, key, name: p.name, seen: 0, seats: Array.isArray(b.seats) && b.seats.length ? b.seats.map(String).slice(0, 20) : undefined, lead: b.lead ? String(b.lead) : undefined }); LEND.joined(true); if (H.causeRoom && b.id !== 'any') H.causeRoom.open(b.id, p.name, b.seats, b.lead).catch(e => H.sys('The room for ' + p.name + ' could not be opened yet: ' + e.message + '. It is tried again when its first question comes in.')); syncPools().catch(() => {});
     } else if (/^board/.test(b.do)) { try { await BOARD.act(b); if (b.do === 'board-leave') for (const p of S.pools.filter(x => x.board)) { S.pools = S.pools.filter(x => x !== p); LEND.dropProject(p.id); if (H.causeRoom) H.causeRoom.stop(p.board); } } catch (e) { return { err: e.message }; }
     } else if (b.do === 'leave-pool') { const p = S.pools.find(x => x.id === b.id); if (!p) return { err: 'Not in that project.' }; S.pools = S.pools.filter(x => x !== p); LEND.dropProject(p.id); if (H.causeRoom && p.board) H.causeRoom.stop(p.board); }
     else if (b.do === 'stopWork') { if (!ORD.stop(String(b.id))) return { err: 'That order is not running.' }; }
@@ -430,5 +440,5 @@ module.exports = function makeRooms(H) {
     changed(); if (b.do !== 'code') sync().catch(() => { syncing = false; });
     return out();
   }
-  return { answerBack: (id, t) => BOARD.answerBack(id, t, true), askCause: (id, need, q, who) => BOARD.draft(id, need, q, '', who), version: H.version || '', ask, answer, link, line: (st, fresh) => BOARD.line(st, fresh) + line(st, fresh), claim, act, out, fileRoute, offer, propose, _sync: sync };
+  return { ownerSays: LEND.ownerSays, answerBack: async (id, t) => { const n = BOARD.askNo(id); await BOARD.answerBack(id, t, true); return n; }, askCause: (id, need, q, who) => BOARD.draft(id, need, q, '', who), version: H.version || '', ask, answer, link, line: (st, fresh) => BOARD.line(st, fresh) + line(st, fresh), claim, act, out, fileRoute, offer, propose, _sync: sync };
 };

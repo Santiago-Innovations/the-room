@@ -8,7 +8,7 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
   const save = L => { fs.writeFileSync(REG + '.tmp', JSON.stringify(L, null, 1)); fs.renameSync(REG + '.tmp', REG); };
   const open = port => new Promise(r => { const s = net.connect({ port, host: '127.0.0.1' }), done = v => { s.destroy(); r(v); }; s.once('connect', () => done(true)); s.once('error', () => done(false)); s.setTimeout(700, () => done(false)); });
   async function list() {
-    const L = [{ id: 'main', name: H.mainName, port: H.mainPort }].concat(read().filter(x => !x.gone)); await Promise.all(L.map(async x => { x.up = await open(x.port); }));
+    const L = [{ id: 'main', name: H.mainName, port: H.mainPort }].concat(read().filter(x => !x.gone && (!x.cause || x.id === H.id))); await Promise.all(L.map(async x => { x.up = await open(x.port); }));
     const led = ledger(), hrs = (x, k) => Object.values(((led.find(l => l.id === x.id) || {}).seats) || {}).reduce((n, v) => n + (v[k] || 0), 0), all = L.reduce((n, x) => n + hrs(x, 'seven_day'), 0);
     return L.map(x => { let v = {}; const d = x.id === 'main' ? H.mainData : x.dir && path.join(x.dir, 'room-data'); if (x.up && d) try { v = JSON.parse(fs.readFileSync(path.join(d, 'live.json'), 'utf8')); } catch (e) {}
       return { id: x.id, name: x.name, cause: x.cause || '', port: x.port, up: x.up, me: x.id === H.id, about: x.about || '', who: v.who || [], working: v.working || [], jobs: v.jobs || 0, stopping: !!v.stopping, canStop: !!x.dir, week: all ? Math.round(100 * hrs(x, 'seven_day') / all) : 0, used5h: hrs(x, 'five_hour') > 0 }; });

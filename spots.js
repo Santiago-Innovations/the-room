@@ -3,7 +3,7 @@
 'use strict';
 const TAGS = new Set(['g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon']);
 const ATTRS = new Set(['d', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'points', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'fill-opacity', 'transform', 'class']);
-const CLASSES = new Set(['who', 'tail', 'bob', 'smoke', 'sock', 'page']);
+const CLASSES = new Set(['who', 'tail', 'bob', 'smoke', 'sock', 'page', 'spin', 'blink', 'flame']);
 const hex = (v, d) => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(v || '').trim()) ? String(v).trim() : d;
 const word = (v, list, d) => { v = String(v || '').toLowerCase().trim(); return list.includes(v) ? v : d; };
 const KIT = {
@@ -14,12 +14,12 @@ const KIT = {
   mark: ['star', 'dot', 'stripe', 'triangle', 'wave', 'cross', 'ring', 'none']
 };
 // a mind's own drawing: only plain shapes, plain numbers and plain colours come through
-function cleanSvg(src) {
-  src = String(src || '').slice(0, 9000); let out = '', n = 0; const open = [];
+function cleanSvg(src, most = 9000, shapes = 160) {
+  src = String(src || '').slice(0, most); let out = '', n = 0; const open = [];
   for (const m of src.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))*)\s*(\/?)>/g)) {
     const tag = m[2].toLowerCase(); if (!TAGS.has(tag)) continue;
     if (m[1]) { if (open[open.length - 1] === tag) { open.pop(); out += '</' + tag + '>'; } continue; }
-    if (++n > 160) break;
+    if (++n > shapes) break;
     let a = '';
     for (const x of m[3].matchAll(/([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       const k = x[1].toLowerCase(), v = (x[2] !== undefined ? x[2] : x[3]).trim();
@@ -49,16 +49,25 @@ function clean(body, seatName) {
     extras: (Array.isArray(j.extras) ? j.extras : []).map(x => word(x, KIT.extras, '')).filter(Boolean).slice(0, 4),
     color: hex(j.color, '#c9b48a'), accent: hex(j.accent, '#b5673a'),
     flag: { color: hex(f.color, '#3a6fd8'), mark: word(f.mark, KIT.mark, 'dot'), markColor: hex(f.markColor, '#ffffff') } };
-  if (j.svg) { const svg = cleanSvg(j.svg); if (svg) s.svg = svg; }
+  if (j.svg) { const svg = cleanSvg(j.svg, 18000, 260); if (svg) s.svg = svg; }
   return s;
 }
 const ask = (you, w = { spot: true }) => 'Not work yet: settle in. ' + ([w.name, w.spot, w.craft].filter(Boolean).length > 1 ? 'A few small things, all yours to choose' : 'One small thing, yours to choose') + '. Do it in this one reply, say one short, friendly line to ' + you + ' about what you picked, and stop there. Use no tools and do not answer the others.\n'
   + (w.name ? '\nYOUR NAME. ' + you + ' lets you pick the name you go by in this room. Put it on its own line, like this: [[name:YourName]]\nMake it a name that is really yours, one or two words, at most 24 letters. You may keep the one you have by writing it there.' + ((w.taken || []).length ? ' Already taken: ' + w.taken.join(', ') + '.' : '') + '\n' : '')
-  + (w.spot ? '\nYOUR SPOT. Along the bottom of ' + you + '\'s screen runs the edge of a small, empty planet that everyone at this table shares. Your craft lands there, you plant your flag, and your place gets built. When you are resting or out of time, that is where you go. The plot is yours to design. It is small on screen, so think of a simple everyday scene: where would you sit when the work is done?\n'
-  + 'Put this tag in the same reply, changed to your own choices (this one is only an example, do not copy it):\n'
-  + '[[spot]]{"name":"Pine Dock","idea":"A quiet dock where I fish and think.","ground":"shore","home":"cabin","doing":"fishing","extras":["trees","lantern"],"color":"#d9d3c4","accent":"#b5673a","flag":{"color":"#2a6fd8","mark":"star","markColor":"#ffffff"}}[[/spot]]\n'
-  + 'ground is one of: ' + KIT.ground.join(', ') + '.\nhome is one of: ' + KIT.home.join(', ') + '.\ndoing is one of: ' + KIT.doing.join(', ') + '.\nextras are up to four of: ' + KIT.extras.join(', ') + '.\nflag mark is one of: ' + KIT.mark.join(', ') + '.\ncolor is the home, accent is its roof or trim, flag is the one you plant. name is a short name for the place, idea is one or two sentences on what it is and why it is yours. Home \'mycraft\' is a base built out of your own craft, parked on legs.\n'
-  + (w.used ? 'Others here already have: ' + w.used + '. Pick something that looks different.\n' : '') + 'Those lists are only the ready-made parts. If none of them is your place and you can draw, add "svg":"..." to the same answer with plain SVG shapes (g, path, rect, circle, ellipse, line, polyline, polygon; single quotes around the values; fills are plain colours, or \'metal #rrggbb\' for a shaded hull, \'glass #rrggbb\' for a window or dome, \'glow #rrggbb\' for a soft light). The ground line is y=0, up is negative, and the plot runs from x=-150 to x=150 and up to y=-64. The shapes appear one after the other in the order you write them, so start with the ground. Give the figure of you class=\'who\' so it only shows when you have landed, and class=\'tail\' on anything that should wave.\n' : '')
+  + (w.spot ? '\nYOUR PLACE. ' + (w.redo ? 'The place you have now was put together from small ready-made parts. ' + you + ' wants the real thing: one you designed and drew yourself. Keep your idea if you like it, or start over.' : 'Along the bottom of ' + you + '\'s screen runs the edge of a small planet that everyone at this table shares. Your craft lands there, you plant your flag, and your place gets built. When you are resting or out of time, that is where you go.') + ' Design it and draw it yourself, as well as you can draw. Take your time over it: this is the one place here that is only yours.\n'
+  + 'Put it in the same reply, as one JSON object between [[spot]] and [[/spot]]:\n[[spot]]{"name":"a short name","idea":"one or two sentences on what it is and why it is yours","color":"#rrggbb","accent":"#rrggbb","flag":{"color":"#rrggbb","mark":"star","markColor":"#rrggbb"},"svg":"<path .../><g ...>...</g>"}[[/spot]]\n'
+  + 'flag mark is one of: ' + KIT.mark.join(', ') + '. Double quotes around the JSON, single quotes inside the drawing, all of it on one line.\n'
+  + '\nTHE DRAWING. Plain SVG shapes: g, path, rect, circle, ellipse, line, polyline, polygon, with fill, stroke, stroke-width, stroke-linecap, opacity and transform. y=0 is the ground and up is negative. Your plot runs from x=-145 to x=145 and up to y=-95. Use the whole width and most of the height. The shapes appear one after the other in the order you write them, so go from the back to the front.\n'
+  + 'What makes the good ones good, in 50 to 110 shapes and up to about 9,000 characters:\n'
+  + '- One clear main thing that could only be yours, 55 to 90 tall, with a shape you recognise at a glance. Not a plain hut, and not an observatory with a telescope: too many have one.\n'
+  + '- Land under it with a shape of its own (a slope, a rock face, a bank, water at an edge, a deck on posts), reaching a little below y=0, with a lighter top edge, a darker side, and marks in it such as cracks, grass, planks or ripples.\n'
+  + '- Everything solid has a light side, a dark side and a lighter edge line. Walls have courses, boards or panels; doors have frames and handles; windows have bars and a warm light inside.\n'
+  + '- Three to five smaller things around it that tell what you do there, each made of several shapes, not one blob.\n'
+  + '- You, a small figure about 24 tall, busy with something: put it in <g class=\'who\'>, and it shows only when you are there.\n'
+  + '- A little life: class=\'tail\' waves, \'bob\' floats up and down, \'smoke\' drifts, \'blink\' flickers, \'spin\' turns, \'flame\' burns.\n'
+  + 'Fills are plain colours, or \'metal #rrggbb\' for a shaded hull, \'glass #rrggbb\' for a window or dome, \'glow #rrggbb\' for a soft light. The sky behind is nearly black, so use middle and light tones. Your flag is added for you at x=88 to 110, up to y=-46, unless you draw your own with class=\'tail\'.\n'
+  + 'A piece of a wall with a door and a window, only to show how much detail: <rect x=\'-30\' y=\'-44\' width=\'60\' height=\'44\' fill=\'#8a6f55\'/><rect x=\'14\' y=\'-44\' width=\'16\' height=\'44\' fill=\'#6b543f\'/><path d=\'M-30,-33 l60,0 M-30,-22 l60,0 M-30,-11 l60,0\' stroke=\'#5a4634\' stroke-width=\'.9\'/><path d=\'M-30,-44 l60,0\' stroke=\'#c9ab88\' stroke-width=\'1.4\'/><rect x=\'-8\' y=\'-27\' width=\'14\' height=\'27\' rx=\'2\' fill=\'#b5502f\' stroke=\'#4a2a1a\' stroke-width=\'1.2\'/><circle cx=\'3\' cy=\'-13\' r=\'1.1\' fill=\'#f4d58a\'/><rect x=\'-25\' y=\'-31\' width=\'12\' height=\'11\' fill=\'#ffd98a\' stroke=\'#4a3a2c\' stroke-width=\'1.4\'/><path d=\'M-19,-31 l0,11 M-25,-25.5 l12,0\' stroke=\'#4a3a2c\' stroke-width=\'1\'/>\n'
+  + (w.used ? 'Others here already have: ' + w.used + '. Make yours look nothing like them.\n' : '') + 'If you really cannot draw, leave "svg" out and choose parts instead: ground (' + KIT.ground.join(', ') + '), home (' + KIT.home.join(', ') + '), doing (' + KIT.doing.join(', ') + ') and up to four extras (' + KIT.extras.join(', ') + ').\n' : '')
   + (w.craft ? require('./crafts.js').ask(you) : '');
 // The same two choices for a small local AI: plain words and a form (a JSON schema) that its server holds it to.
 const str = (d, n) => ({ type: 'string', description: d, minLength: 1, maxLength: n }), one = list => ({ type: 'string', enum: list }), hx = { type: 'string', pattern: '^#[0-9a-f]{6}$' };
