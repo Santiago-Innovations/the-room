@@ -142,7 +142,9 @@ const activeMinds = () => SEATS.filter(s => !(seatState[s.id] && seatState[s.id]
 // Out of office: a mind that has used up its plan is away, not slow. Nobody waits on it, and one mind here covers for it.
 const isOut = id => !!(seatState[id] && seatState[id].restUntil > Date.now());
 const coverFor = (...not) => [SEATS.find(x => plan && x.id === plan.by), leadSeat(), SEATS.find(x => x.id === scribeId()), ...SEATS].find(x => x && !isOut(x.id) && !not.includes(x.id)) || null;
-const backText = id => seatState[id].outGuess ? 'no return time given' : 'back about ' + new Date(seatState[id].restUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// the hour alone, or with the day when it is not today
+const whenBack = t => new Date(t).toLocaleString([], Object.assign(new Date(t).toDateString() === new Date().toDateString() ? {} : { weekday: 'short', month: 'short', day: 'numeric' }, { hour: 'numeric', minute: '2-digit' }));
+const backText = id => seatState[id].outGuess ? 'no return time given' : 'back about ' + whenBack(seatState[id].restUntil);
 function outLine(seat) {
   const out = SEATS.filter(x => x.id !== seat.id && isOut(x.id)); if (!out.length) return '';
   const here = SEATS.filter(x => x.id !== seat.id && !isOut(x.id)).map(seatName);
@@ -549,7 +551,7 @@ function gearArgs(seat, phase) {
 // Out of usage on its best model: a mind steps down to the next one and keeps working in the same chat, instead of going
 // out of office. It goes back by itself when the first model's usage returns. The order is a setting (modelFallback).
 const STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-6' };
-const modelLabel = (seat, id) => ((modelCache[seat.id] || []).find(x => x[0] === id) || [])[1] || id;
+const modelLabel = (seat, id) => !id ? 'its usual model' : ((modelCache[seat.id] || []).find(x => x[0] === id) || [])[1] || id.replace(/^claude-([a-z])([a-z]+)-(\d+)(?:-(\d{1,2}))?$/, (m, a, b, x, y) => a.toUpperCase() + b + ' ' + x + (y ? '.' + y : ''));
 function swapOf(seat) {
   const id = String(seat.id).replace(/(-desk|-team)?-(note|check|side)$/, ''), st = seatState[id], w = st && st.swap; if (!w) return null;
   if (w.from !== (seatCfg(id).model || '')) { delete st.swap; saveSeats(); showNow(id); return null; }   // the owner picked another model: their choice wins
@@ -560,11 +562,13 @@ function swapOf(seat) {
 const nowOn = seat => { const w = (seatState[seat.id] || {}).swap; return w && w.until > Date.now() && w.from === (seatCfg(seat.id).model || '') ? { model: w.model, label: modelLabel(seat, w.model), from: modelLabel(seat, w.from), until: w.until } : null; };
 const showNow = id => { const s = SEATS.find(x => x.id === id); if (s) broadcast('seatnow', { id, now: nowOn(s) }); };
 function stepDown(seat, err) {
-  const st = seatState[seat.id], cur = (swapOf(seat) || {}).model || seatCfg(seat.id).model || '', to = Object.assign({}, STEP_DOWN, CFG.modelFallback || {})[cur];
+  const st = seatState[seat.id], cur = (swapOf(seat) || {}).model || seatCfg(seat.id).model || '', list = Object.assign({}, STEP_DOWN, CFG.modelFallback || {});
+  // no model picked: the program chose one, and its own message names it ("You've hit your Fable limit")
+  const named = !cur && seat.kind === 'claude' && /hit your (\w+) limit/i.exec(String(err)), key = cur || (named && Object.keys(list).find(k => k.toLowerCase().includes('-' + named[1].toLowerCase() + '-'))) || '', to = list[key];
   if (!to || /-(note|check|side)$/.test(seat.id)) return false;
   const at = returnsAt(seat, err), until = at ? Math.max(at, Date.now() + 60000) : Date.now() + 60 * 60000;
   st.swap = { model: to, from: seatCfg(seat.id).model || '', until }; saveSeats(); showNow(seat.id);
-  sys(seatName(seat) + ' used up its ' + modelLabel(seat, cur) + ' usage, so it carries on with ' + modelLabel(seat, to) + (at ? ' until about ' + new Date(until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ', and tries ' + modelLabel(seat, cur) + ' again in an hour') + '. Same chat, nothing lost.');
+  sys(seatName(seat) + ' used up its ' + modelLabel(seat, key) + ' usage, so it carries on with ' + modelLabel(seat, to) + (at ? ' until about ' + whenBack(until) : ', and tries ' + modelLabel(seat, cur) + ' again in an hour') + '. Same chat, nothing lost.');
   return true;
 }
 // one turn, stepping down once if the model it is on has run out
@@ -1303,7 +1307,7 @@ function restSeat(seat, err, quiet) {
   const st = seatState[seat.id], at = returnsAt(seat, err), until = (at ? Math.max(at, Date.now() + 60000) : Date.now() + LOOK_AGAIN_MIN * 60000) + 30000;
   st.outGuess = !at; resting[seat.id] = until; broadcast('status', status());
   if (!quiet && /local AI is resting/.test(String(err))) sys(seatName(seat) + ' is resting while something else has the graphics card. The table carries on without it, and it gets a catch-up note when it is back.');
-  else if (!quiet) sys(seatName(seat) + ' is out of office: it used up its plan' + (at ? ', back about ' + new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ' and gives no return time, so the Room looks again every ' + LOOK_AGAIN_MIN + ' minutes') + '. The table carries on without it. Its chat is kept, and it gets a catch-up note when it is back.');
+  else if (!quiet) sys(seatName(seat) + ' is out of office: it used up its plan' + (at ? ', back about ' + whenBack(until) : ' and gives no return time, so the Room looks again every ' + LOOK_AGAIN_MIN + ' minutes') + '. The table carries on without it. Its chat is kept, and it gets a catch-up note when it is back.');
   setTimeout(() => wakeSeat(seat), Math.min(until - Date.now(), 2e9));
   if (!quiet && at && !/local AI is resting/.test(String(err))) rotateFor(seat, until);
   checkLock();   // an open plan no longer waits on a mind that is out
