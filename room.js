@@ -671,9 +671,11 @@ function writeArgs(seat) {   // seat.only: a turn for a cause's question, which 
   return [];
 }
 // A seat that runs on its maker's side cannot open this PC's folders, so it is handed the files the new messages name.
-const ATTACH_EXT = /\.(png|jpe?g|webp|gif|md|txt|json|csv|pdf|py|js|log)$/i;
+const ATTACH_EXT = /\.(png|jpe?g|webp|gif|svg|md|txt|rtf|json|jsonl|ya?ml|xml|html?|css|csv|tsv|pdf|docx?|odt|epub|pptx?|xlsx?|ods|py|js|ts|log)$/i;
 function attachArgs(seat, prompt) {
   const roots = [WORK].concat(sharedDirs()).map(d => path.resolve(d).toLowerCase() + path.sep), seen = new Set(), out = [];
+  // files the owner dropped in the chat go along whatever they are called (spaces too) and whatever kind they are
+  for (const d of [FILE_DIR, IMG_DIR]) { let L = []; try { L = fs.readdirSync(d); } catch (e) {} for (const n of L) { const f = path.join(d, n), at = String(prompt).indexOf(f); if (at < 0 || seen.has(f.toLowerCase())) continue; seen.add(f.toLowerCase()); try { const z = fs.statSync(f); if (z.isFile() && z.size <= 15e6) out.push(f); } catch (e) {} } }
   for (const m of String(prompt).match(/[A-Za-z]:[\\/][^\s"'`<>|*?()\[\]]+/g) || []) {
     const f = path.resolve(m.replace(/[.,;:!]+$/, '')), k = f.toLowerCase();
     if (seen.has(k) || !ATTACH_EXT.test(f) || /^m:/.test(k) || !roots.some(r => k.startsWith(r))) continue;

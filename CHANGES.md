@@ -1,5 +1,9 @@
 # The Room: what changed
 
+## 1.58
+
+- **Perplexity gets the files you drop in the chat.** Word files and names with spaces were skipped before. Up to 6 files a message, 15 MB each. They are sent to Perplexity, because it does not run on your computer.
+
 ## 1.57
 
 - **The page rests properly.** When you leave it alone, every kind of background slows down, and after 15 minutes nothing moves until you are back.
