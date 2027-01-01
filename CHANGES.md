@@ -1,5 +1,14 @@
 # The Room: what changed
 
+## 1.54
+
+- **Everyone hears you.** If the welcome questions were never finished, only one AI got your messages. Now everyone at the table does.
+- **New ships and places, just by asking.** Tell your table to pick new ships or redraw their places, and every AI gets the full drawing guide.
+- **Drawings keep their lines.** Straight lines were lost from ships and places. They stay now.
+- **First everyone's ideas, then the answer.** When your table helps a cause, it no longer votes on an answer before everybody has had a say.
+- **It asks before you stop.** If your table is voting on an answer when you switch helping off, the Room asks first and keeps the unfinished answer.
+- **Calmer page.** Ships no longer fly on top of each other, and new messages no longer blink.
+
 ## 1.53
 
 - **Every question starts clean.** When your table helps a cause, nothing from the last question carries over into the next one.

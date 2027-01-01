@@ -1161,7 +1161,7 @@ async function callSeat(seat, batch, mode, draft) {
 }
 
 // While the welcome questions are open only the asking mind answers what is said to nobody in particular. Words meant for one mind by name, or for everyone, always arrive.
-const called = (m, seat) => m.from === 'you' && ((m.to || []).includes(seat.id) || EVERYONE.test(m.text || '') || (settings.interview === 'on' && (m.text || '').length > 400));
+const called = (m, seat) => m.from === 'you' && ((m.to || []).includes(seat.id) || EVERYONE.test(m.text || '') || (settings.interview === 'on' && !!wantsLook(m.text || '')) || (settings.interview === 'on' && (m.text || '').length > 400));
 const isTrigger = (m, seat) => !m.cause && !m.quiet && !settling && !(settings.interview === 'on' && seat.id !== settings.interviewLead && !called(m, seat)) && m.kind === 'msg' && m.from !== seat.id && m.from !== 'room' && (!m.to || !m.to.length || m.to.includes(seat.id) || (m.to.every(isOut) && (coverFor(m.from) || {}).id === seat.id));
 // A local AI that just sat down only takes its chair. Its model loads when the owner says something, or when another mind calls it by name.
 const sat = id => (settings.sitting || {})[id];
@@ -1196,7 +1196,7 @@ async function runSeat(seat) {
   const asked = CFG.cause ? settings.causeFrom : 0, over = () => { if (!CFG.cause || settings.causeFrom === asked) return false; Object.assign(st, { session: null, fork: false, briefed: false, phase: null, wake: true, seen: settings.causeFrom }); delete busy[seat.id]; delete live[seat.id]; saveSeats(); broadcast('status', status()); setTimeout(kick, 200); return true; };
   let r = await callSeat(seat, batch, 'new'); if (over()) return;
   if (resting[seat.id] > Date.now()) { st.seen = prevSeen; st.phase = null; if (left.catchup) st.catchup = left.catchup; saveSeats(); delete busy[seat.id]; delete live[seat.id]; broadcast('status', status()); handOver(seat, left); return; }
-  if (r.text && !/^(PASS|NOD)\b/i.test(r.text) && !isStopped(seat) && hasTrigger(seat)) {
+  if (r.text && !/^(PASS|NOD)\b/i.test(r.text) && !isStopped(seat) && !/\[\[(?:spot|craft)\]\]/i.test(r.text) && hasTrigger(seat)) {   // a drawing is posted as it is: a second look would only leave parts of it out
     batch = unseen(seat); st.seen = lastN(); st.phase = batch.some(m => m.from === 'you' && !m.cause) || (CAUSE && (st.jobNotes || []).some(t => /\[\[vote /.test(t))) ? 'new' : 'reconcile'; saveSeats();   // new words from the owner get full thinking
     busy[seat.id] = 'reading the others'; broadcast('status', status());
     const votes = String(r.text || '').match(/(?<!`)\[\[(?:drop-goal|add-goal|change-goal|goal-vote):[^\]\n]{1,1000}\]\]/gi) || [];
@@ -1286,6 +1286,7 @@ function finishSeat(seat, r) {
   let extra = steps.length ? { steps } : {};
   // at a helping table nobody hears the same thing twice: a repeated post or a repeated error is left out
   // an AI that was skipped for repeating itself is only heard for its vote
+  if (CAUSE && r.text) CAUSE.spoke(seat.id);
   if (CAUSE && CAUSE.silent(seat.id)) { const v = CAUSE.voteOnly(seat.id, r.text || ''); if (v) post(seat.id, v, { quiet: true }); saveSeats(); broadcast('status', status()); return; }
   if (CAUSE) { const say = String(r.text || r.err || '').replace(/\s+/g, ' ').trim(), same = say && !/^(PASS|NOD)\b/i.test(say) && cSaid[seat.id] === say; cSaid[seat.id] = say; const rep = r.text && !isStopped(seat) ? CAUSE.again(seat.id, r.text) : ''; if (same || rep) { saveSeats(); broadcast('status', status()); return; } }
   if (stopped.has(seat.id) && !r.text) sys(seatName(seat) + ' stopped.');
@@ -1856,6 +1857,12 @@ let SPOT_DRAWN = []; try { SPOT_DRAWN = JSON.parse(fs.readFileSync(path.join(ROO
 // Settling in: everyone at the table picks a name (if the owner lets it) and claims a plot on the planet. In a new Room this
 // is the very first thing that happens, before the interview. While it runs nobody answers anybody, so it costs one turn each.
 const usedParts = id => { const o = Object.entries(settings.spots || {}).filter(([k, s]) => k !== id && s && !s.svg && SEATS.some(x => x.id === k && x.enabled !== false)).map(x => x[1]); return { ground: o.map(s => s.ground), home: o.map(s => s.home) }; }, usedWords = id => { const u = usedParts(id); return u.ground.map((g, i) => u.home[i] + ' on ' + g).join(', '); };   // so no two places look alike
+// does the owner ask the AIs for a new ship or a new place of their own? null = no
+function wantsLook(text) {
+  if (text.length > 400 || !/\b(pick|choos\w*|re-?design\w*|design\w*|re-?draw\w*|draw|re-?do|re-?make|re-?build|make|build|create|change|upgrade|new)\b/i.test(text)) return null;
+  const W = '(?:\\w+\\s+){0,2}', own = n => new RegExp("\\b(?:your|ur|you're|their|his|her|its|new|own)\\s+" + W + '(?:' + n + ')\\b', 'i').test(text), C = 'ships?|ufos?|crafts?|spaceships?|saucers?|rockets?', P = 'pla+ces?|paaces?|spots?|bases?|plots?|homes?|houses?';
+  const talksTo = /\b(you|your|yoursel(?:f|ves)|ur|guys|everyone|everybody|all|each|their|yall|y'all)\b/i.test(text), craft = own(C) && talksTo || /\bufos?\b/i.test(text) && talksTo, spot = own(P) && talksTo; return craft || spot ? { craft, spot } : null;
+}
 const CRAFTS = require('./crafts.js'), noCraft = id => !(settings.crafts || {})[id];
 // "Design your own UFO": asks everyone at the table for a craft and nothing else; places and names stay as they are
 function askCrafts() { const ids = []; for (const x of SEATS) { if (x.enabled === false || sat(x.id) !== undefined || isOut(x.id)) continue; const z = seatState[x.id]; if (settings.craftTries) delete settings.craftTries[x.id]; if (x.kind === 'local') z.small = { craft: true }; else z.jobNotes = (z.jobNotes || []).concat(SPOTS.ask(CFG.you, { craft: true })); z.wake = true; ids.push(x.id); }
@@ -1928,7 +1935,7 @@ const mayName = s => settings.nameFree || (seatState[s.id] || {}).nameAsk || (s.
 const SETUP_FORM = '[[setup]]\ngoal: short name | what counts as done | YYYY-MM-DD\ngoal: (up to five goals, one per line; leave the date empty if none was given)\npulse: two or three plain sentences on what is true right now: the aim, what already exists, what is off limits, and how hands-on they want to be\nproject: one short paragraph that describes the project for the other minds\n[[/setup]]';
 function startInterview() {
   const lead = [leadSeat(), ...SEATS].find(x => x && !memoryless(x)) || SEATS[0]; if (!lead) return;
-  settings.interview = 'on'; settings.interviewLead = lead.id; saveSettings();
+  settings.interview = 'on'; settings.interviewAt = Date.now(); settings.interviewLead = lead.id; saveSettings();
   const you = CFG.you, others = SEATS.filter(x => x.id !== lead.id).length;
   const how = '- Ask ONE question per message, in plain everyday words, then stop and wait for the answer. Keep each message short. Never send a list of questions.\n- Never guess whether ' + you + ' is a he or a she: use the name, "you" or "they", also in the setup you write.' + (lead.selfName && !seatState[lead.id].name ? '\n- ' + you + ' asked you to choose your own name. Put [[name:TheNameYouChoose]] on its own line in your first reply (it may be the one you already have) and tell them what to call you.' : '') + '\n- Skip anything ' + you + ' has already told you. If an answer is vague, ask one follow-up and move on.\n- Do not start the work during the interview. Use a tool only to look at a folder or file ' + you + ' points you to.\n- When you have enough, post the setup for ' + you + ' to check, exactly in this form. The Room shows it as a card with a button:\n' + SETUP_FORM + '\n- If ' + you + ' asks for a change, post the whole block again, corrected.';
   seatState[lead.id].jobNotes = (seatState[lead.id].jobNotes || []).concat(CFG.sessionId
@@ -2858,12 +2865,17 @@ const server = http.createServer(async (req, res) => {
       autoLocks = 0;
       // words for a helping table go there only when the owner pressed Reply on its talk: an answer of that table leaves this computer
       if (b.help) { if (images.length || files.length) return json(res, { ok: false, err: 'Only words can go to a helping table.' }, 409); if (!ROOMS.ownerSays(String(b.help), text)) return json(res, { ok: false, err: 'That helping table is done, so this was not sent.' }, 409); post('you', text, { cause: String(b.help).slice(0, 80) }); res.writeHead(200); return res.end('ok'); }
+      // welcome questions nobody finished must not keep the table quiet for ever: after two hours the owner's next words are for everyone
+      if (settings.interview === 'on' && Date.now() - (settings.interviewAt || (messages[0] || {}).ts || Date.now()) > 2 * 3600000) { settings.interview = 'done'; saveSettings(); sys('The welcome questions are over, so everyone at the table hears you now. You can set goals any time in the Goals meter at the top.'); }
       post('you', text, Object.assign(images.length ? { images } : {}, files.length ? { files } : {}, to.length ? { to } : {}));
       // "Pick yourself a name", "design your place": a local AI gets the short form it can fill in, instead of a tag to type
       for (const id of to) { const x = SEATS.find(s => s.id === id), z = seatState[id]; if (x.kind !== 'local' || !/\b(pick|choos\w*|chos\w*|design\w*|make|build|create|draw|change|redo|give|new|want|like)\b/i.test(text) || !/\b(you|your|yourself|ur|itself|self)\b|yourself/i.test(text)) continue;
         const name = /\b(re)?name\b/i.test(text), spot = !SPOT_DRAWN.includes(id) && /\b(sp?ace|spae|spot|plot|place|planet|home|house|world)\b/i.test(text), craft = /\b(ufo|ufos|craft|ship|spaceship|saucer|rocket)\b/i.test(text); if (!name && !spot && !craft || text.length > 400) continue;
         if (settings.sitting) delete settings.sitting[id]; if (name) z.nameAsk = true; if (spot && settings.spotLooks) delete settings.spotLooks[id]; z.small = { name, spot, craft }; z.wake = true; saveSettings(); saveSeats(); }
-      for (const id of to.length ? to : SEATS.map(x => x.id)) { const x = SEATS.find(s => s.id === id); if (x.kind === 'local' || text.length > 400 || (!to.length && !/@everyone/i.test(text)) || !/\b(ufo|ufos|craft|spaceship|saucer)\b/i.test(text) || !/\b(pick|choos\w*|design\w*|make|build|create|draw|change|redo|new)\b/i.test(text)) continue; seatState[id].jobNotes = (seatState[id].jobNotes || []).concat('How to do that:\n' + CRAFTS.ask(CFG.you)); saveSeats(); }
+      // "Pick new ships and redraw your places", in the owner's own words and with or without @everyone: that is for each of them, and each gets the whole drawing guide
+      const look = wantsLook(text); if (look) for (const id of to.length ? to : SEATS.filter(x => x.enabled !== false).map(x => x.id)) { const x = SEATS.find(s => s.id === id), z = seatState[id], spot = look.spot && !SPOT_DRAWN.includes(id); if (!x || !z || (x.kind === 'local' && to.length) || isOut(id) || !spot && !look.craft) continue;
+        if (settings.craftTries) delete settings.craftTries[id]; if (spot && settings.spotLooks) delete settings.spotLooks[id]; if (x.kind === 'local') z.small = { spot, craft: look.craft };
+        else z.jobNotes = (z.jobNotes || []).concat(CFG.you + ' just asked for this, and every AI it was said to does its own. What you have now stays until you send a new one. If the message means something else, answer it in the normal way and leave this out.\n' + SPOTS.ask(CFG.you, { spot, craft: look.craft })); z.wake = true; saveSettings(); saveSeats(); }
       watchAnswer(messages.filter(m => m.from === 'you' && !m.cause).pop());
       cutIn(messages[messages.length - 1]);
       startFree();

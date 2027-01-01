@@ -16,12 +16,12 @@ const KIT = {
 // a mind's own drawing: only plain shapes, plain numbers and plain colours come through
 function cleanSvg(src, most = 9000, shapes = 160) {
   src = String(src || '').slice(0, most); let out = '', n = 0; const open = [];
-  for (const m of src.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))*)\s*(\/?)>/g)) {
+  for (const m of src.matchAll(/<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z][a-zA-Z0-9-]*\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))*)\s*(\/?)>/g)) {
     const tag = m[2].toLowerCase(); if (!TAGS.has(tag)) continue;
     if (m[1]) { if (open[open.length - 1] === tag) { open.pop(); out += '</' + tag + '>'; } continue; }
     if (++n > shapes) break;
     let a = '';
-    for (const x of m[3].matchAll(/([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    for (const x of m[3].matchAll(/([a-zA-Z][a-zA-Z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       const k = x[1].toLowerCase(), v = (x[2] !== undefined ? x[2] : x[3]).trim();
       if (!ATTRS.has(k) || v.length > 1200 || !/^[#\w\s.,()%+-]*$/.test(v) || /url|expression|javascript/i.test(v)) continue;
       if (k === 'class') { const c = v.split(/\s+/).filter(z => CLASSES.has(z)).join(' '); if (c) a += ' class="' + c + '"'; continue; }

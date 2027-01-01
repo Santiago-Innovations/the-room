@@ -4,6 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const CODES = 'ABCDEFGHJKMNPQRTUVWXYZ2346789', newCode = () => Array.from(require('crypto').randomBytes(4), b => CODES[b % CODES.length]).join('');
+const FIRST = 150000;   // how long a hand-in waits for the others' first ideas
 const TRIES = 8, QUIET = 10000, NUDGES = 6;
 module.exports = function makeCause(H) {   // H: { DATA, name, voters() -> [{id,name,small}], nameOf, lead() -> id, sys, tell(ids|null, note), stop, working() -> bool, quietFor() -> ms, smallVotes, plain }
   const IN = path.join(H.DATA, 'cause-in.json'), OUT = path.join(H.DATA, 'cause-out.json'), FILE = path.join(H.DATA, 'cause-state.json');
@@ -33,24 +34,37 @@ module.exports = function makeCause(H) {   // H: { DATA, name, voters() -> [{id,
     const yes = P.filter(a => (h.votes[a.id] || {}).v === 'yes'), no = P.filter(a => (h.votes[a.id] || {}).v === 'no'), res = { plan: h.text, agreed: yes.map(a => a.name), of: P.length, against: no.map(a => ({ who: a.name, t: h.votes[a.id].why })), drafts: Math.min(9, c.tries), none: left.concat(open).map(a => a.name) };
     if (P.length < c.need) { h.closed = true; save(); H.sys('This answer cannot go out: they asked for at least ' + c.need + ' AIs, and only ' + P.length + ' can still vote.' + (left.length ? ' No vote from ' + and(left.map(a => a.name)) + '.' : '')); return sendBest('only ' + P.length + ' AIs could vote, and they asked for at least ' + c.need); }
     h.closed = true; if (good(yes.length, P.length, no.length)) { if (!no.length) return finish(true, res); if (!c.best || yes.length / P.length >= c.best.agreed.length / c.best.of) c.best = res; }
-    save(); const told = yes.length + ' of ' + P.length + ' agree with answer ' + c.tries + '.' + no.map(a => '\n' + a.name + ' objects: ' + h.votes[a.id].why).join('') + (res.none.length ? '\nNo vote from ' + and(res.none) + '.' : '');
+    save(); near(); const told = yes.length + ' of ' + P.length + ' agree with answer ' + c.tries + '.' + no.map(a => '\n' + a.name + ' objects: ' + h.votes[a.id].why).join('') + (res.none.length ? '\nNo vote from ' + and(res.none) + '.' : '');
     if (c.tries >= TRIES) { H.sys(told); return sendBest('the table could not agree'); }
     const enough = c.best && c.best.plan === h.text; H.sys(told + (enough ? '\nThat is enough to send it with the objections written under it, or to improve it first.' : ''));
     H.tell(null, told + '\n' + (enough ? H.nameOf(h.by) + ', it is your answer: if an objection is right, change only what it needs and hand it in again; if you have looked at it and the answer should stand, put [[send-it]] on a line of its own and it goes out with the objections under it.' : 'It is not going out like this. Settle the point at the table, then hand in again. Change only what the objections need.') + ' The others only speak up if they have something to add.');
   }
   const silent = id => !!(S.cur && (S.cur.mute || []).includes(id));
+  // The first answer waits until everybody who is awake has said a first idea, or the time is up: an answer without them costs a round.
+  const firsts = c => c.heard || Date.now() - c.from > FIRST ? [] : H.voters().filter(a => !silent(a.id) && !(c.spoke || []).includes(a.id));
+  function spoke(id) { const c = S.cur; if (!c || c.heard || (c.spoke || []).includes(id)) return; c.spoke = (c.spoke || []).concat(id); save(); }
+  function letIn() {   // true: a hand-in is still being kept back
+    const c = S.cur; if (!c || c.heard) return false; const E = c.early || []; if (!E.length) { if (!firsts(c).length) { c.heard = true; save(); } return false; } if (firsts(c).length) return true;
+    c.heard = true; delete c.early; c.nudges = 0; c.due = E[0]; save(); const a = E[0], rest = E.slice(1);
+    H.tell([a.by], 'The first ideas are in. Read what the others wrote since you started, take over what makes your answer better, and hand it in now.' + '\nYour answer as you wrote it:\n' + a.text + rest.map(r => '\n\n' + H.nameOf(r.by) + ' had one ready too. Use what is better in it:\n' + r.text).join(''));
+    return true;
+  }
+  // what is on the table right now, for the owner's own room: an answer must not get lost when the work is stopped
+  const near = () => { const c = S.cur, h = c && c.hand; if (!h) return; const P = pool(c.need); out(c.key, { hand: { n: c.tries, text: h.text, yes: P.filter(a => (h.votes[a.id] || {}).v === 'yes').length, of: P.length, open: !h.closed } }); };
   let took = null;   // a UFO that leaves with this reply, for the page
   // the tags in one reply; gives back the text for the table
   function scan(id, text) {
-    const c = S.cur; let fresh = false;
-    text = text.replace(/(?<!`)\[\[hand-in\]\]([\s\S]*?)(\[\[\/hand-in\]\]|(?![\s\S]))/i, (_, b) => { const t = H.plain(b, 12000).trim(); if (!c) return '(There is no open question to hand this in for.)\n' + t; if (t.length < 40) return '(That is too short to hand in.)';
+    const c = S.cur; let fresh = false; spoke(id);
+    text = text.replace(/(?<!`)\[\[hand-in\]\]([\s\S]*?)(\[\[\/hand-in\]\]|(?![\s\S]))/i, (_, b) => { const t = H.plain(b, 12000).trim(); if (!c) return '(The question is closed, so this answer was not needed any more.)'; if (t.length < 40) return '(That is too short to hand in.)';
       const n = wc(t); if (c.most && n > c.most && (c.over = (c.over || 0) + 1) <= 3) { save(); H.tell([id], 'Your answer has ' + n + ' words by the Room\'s count, and they asked for at most ' + c.most + '. Take out at least ' + (n - Math.floor(c.most * 0.92)) + ' and hand it in again. Nobody votes on this one.'); return '**Not handed in yet: ' + n + ' words, and they asked for at most ' + c.most + '.**\n\n' + t; }
-      c.tries++; c.nudges = 0; c.hand = { by: id, code: newCode(), text: t, words: n, at: Date.now(), votes: { [id]: { v: 'yes', why: '' } }, asked: 0 }; fresh = true; save(); return '**Answer ' + c.tries + ', to hand in (' + n + ' words):**\n\n' + t; });
+      if (!c.tries && firsts(c).length) { const who = firsts(c).map(a => a.name); c.early = (c.early || []).filter(e => e.by !== id).concat({ by: id, text: t }); save(); return '**Has an answer ready.** It goes up once ' + and(who) + (who.length > 1 ? ' have' : ' has') + ' said a first idea.'; }
+      c.heard = true; delete c.early; delete c.due; c.tries++; c.nudges = 0; c.hand = { by: id, code: newCode(), text: t, words: n, at: Date.now(), votes: { [id]: { v: 'yes', why: '' } }, asked: 0 }; fresh = true; save(); return '**Answer ' + c.tries + ', to hand in (' + n + ' words):**\n\n' + t; });
     // A vote belongs to one answer: it carries the code the Room gave with that answer. A vote from before, or for an answer that has been replaced, never counts.
     const cast = (v, why) => { const h = c.hand; h.votes[id] = { v, why: H.plain(why || '', 1500).replace(/\s+/g, ' ').trim() || (v === 'no' ? 'gave no reason' : '') }; save(); return v === 'yes' ? '**Votes yes.**' + (why ? ' ' + why : '') : '**Votes no:** ' + h.votes[id].why; };
     const bare = (body, h) => body.replace(new RegExp('\\b' + h.code + '\\b', 'gi'), ' ').replace(/\b(yes|no)\b/i, ' ').replace(/\bCODE\b/g, ' ').replace(/^[\s:|,.*_-]+/, '').trim(), has = (body, h) => new RegExp('\\b' + h.code + '\\b', 'i').test(body);
     const astray = h => { if (h && !h.closed && id !== h.by && !h.votes[id]) { h.ask = h.ask || {}; if ((h.ask[id] = (h.ask[id] || 0) + 1) <= 2 && !silent(id)) { save(); H.tell([id], 'Your vote was not counted: it does not carry the code of the answer that is up now. Read this answer and vote on it: [[vote ' + h.code + ': yes]] or [[vote ' + h.code + ': no | what is wrong]].\nThe answer:\n' + h.text); } } };
-    let voted = false; text = text.replace(/(?<!`)\[\[vote\b[\s:]*([\s\S]{0,2100}?)\]\]/gi, (_, body) => { const h = c && c.hand, v = /\b(yes|no)\b/i.exec(body); if (!h || h.closed || id === h.by || !v) return ''; voted = true; if (!has(body, h)) { astray(h); return '(A vote that was not counted: it was not about the answer that is up now.)'; } return cast(v[1].toLowerCase(), bare(body, h)); });
+    const sure = c && c.hand && !c.hand.closed && (text.match(/(?<!`)\[\[vote\b[\s:]*[\s\S]{0,2100}?\]\]/gi) || []).some(t => has(t, c.hand) && /\b(yes|no)\b/i.test(t));   // one good vote in the post: the others in it are left out without a word
+    let voted = false; text = text.replace(/(?<!`)\[\[vote\b[\s:]*([\s\S]{0,2100}?)\]\]/gi, (_, body) => { const h = c && c.hand, v = /\b(yes|no)\b/i.exec(body); if (!h || h.closed || id === h.by || !v) return ''; voted = true; if (!has(body, h)) { if (sure) return ''; astray(h); return '(A vote that was not counted: it was not about the answer that is up now.)'; } return cast(v[1].toLowerCase(), bare(body, h)); });
     { const h = c && c.hand, m = !voted && h && !h.closed && id !== h.by && !h.votes[id] && /^[\s*_#>-]*(?:my |final )*vote\b([\s\S]{0,1500})/i.exec(text), v = m && /^[\s*_:A-Z0-9-]{0,14}\b(yes|no)\b/i.exec(m[1]); if (v) { if (has(m[1].slice(0, 200), h)) cast(v[1].toLowerCase(), bare(m[1], h)); else astray(h); } }   // a small AI that writes its vote in plain words
     text = text.replace(/(?<!`)\[\[send-it\]\]/gi, () => { const h = c && c.hand; if (!h || !h.closed || h.by !== id || !c.best) return ''; c.send = true; return '**Sends it as it is.**'; });
     text = text.replace(/(?<!`)\[\[ask-them:\s*([\s\S]{10,1200}?)\]\]/gi, (_, q) => { if (!c) return q; if (c.asks >= 3) return q + '\n(Not asked: three questions is the most. Work with a stated assumption.)'; if (c.wait) return q + '\n(Not asked: another question is still waiting for its answer.)'; c.asks++; c.wait = Date.now(); const t = H.plain(q, 1000); c.askBy = id; took = { do: 'ask', by: id, q: c.key + '-' + c.asks }; out(c.key, { state: 'work', ask: { n: c.asks, q: t, ship: H.ship ? H.ship(id) : undefined } }); save(); return '**Asks ' + H.name + ':** ' + t; });
@@ -59,7 +73,7 @@ module.exports = function makeCause(H) {   // H: { DATA, name, voters() -> [{id,
     if (odd && c) { c.form = c.form || {}; if (!c.form[id]) { c.form[id] = 1; save(); H.tell([id], 'The Room could not read a tag in your last post, so it did nothing. To put an answer up for the table, write [[hand-in]] on a line of its own, then the whole answer, then [[/hand-in]] on a line of its own. To say what you think, just write it, with no tag. To vote, use the vote line with the code that came with the answer.'); } }
     if (fresh) setTimeout(() => { const h = S.cur && S.cur.hand; if (!h || h.closed) return; const n = S.cur.tries, others = pool(S.cur.need).filter(a => a.id !== id).map(a => a.id); if (!others.length) return count(true); for (const i of others) if (silent(i)) ticket(i); H.tell(others, H.nameOf(id) + ' handed in answer ' + n + ' (' + h.words + ' words). Check it yourself and vote with [[vote ' + S.cur.hand.code + ': yes]] or [[vote ' + S.cur.hand.code + ': no | what is wrong and what would fix it]]. The code belongs to this answer only. An objection should be something that is wrong, unsafe or missing and important. The length is settled.\nThe answer:\n' + h.text); }, 50);
     else if (c && c.send) { delete c.send; setTimeout(() => S.cur && sendBest(''), 50); } else setTimeout(() => S.cur && count(false), 50);
-    return text;
+    near(); return text;
   }
   let held = 0; const HOLD = 60000;
   function tick() {
@@ -70,9 +84,11 @@ module.exports = function makeCause(H) {   // H: { DATA, name, voters() -> [{id,
       if (S.done.length && H.working()) { held = held || Date.now(); if (Date.now() - held > HOLD) { held = Date.now(); H.stop(); } return; } held = 0; start(x); return; }
     if ((mine.saidN || 0) > (c.said || 0)) { const L = (mine.says || []).slice(-((mine.saidN || 0) - (c.said || 0))); c.said = mine.saidN; c.nudges = 0; save(); H.tell(null, 'The owner of this computer says to this table:\n' + L.join('\n') + '\nThese are the owner\'s own words. Whoever it is for answers, briefly; the others only if they have something to add.'); return; }
     const T = (mine.talk || []).filter(t => ['ok', 'no', 'late', 'skip'].includes(t.state)); if (T.length > c.talk) { const t = T[c.talk]; c.talk++; delete c.wait; c.nudges = 0; save(); H.sys(t.state === 'ok' ? '**' + H.name + ' answered:** ' + t.a : 'There is no answer to: ' + t.q, { do: 'back', by: c.askBy || H.lead(), q: c.key + '-' + c.talk }); H.tell(null, t.state === 'ok' ? 'Their answer to your question came in.\n' + frame(c, 'You asked: ' + t.q + '\nThey answered: ' + t.a) : 'There is no answer to your question "' + t.q + '". Go on without it, and say in your answer what you assumed.'); return; }
+    if (!c.hand && letIn()) return;
     if (c.hand && !c.hand.closed) { count(false); if (!S.cur || !S.cur.hand || S.cur.hand.closed) return; }
     if (H.working() || H.quietFor() < QUIET || !H.voters().length) return;
     const h = c.hand; if (h && !h.closed) { if (h.asked++ < 1) { save(); const P = pool(c.need).filter(a => !h.votes[a.id] && !silent(a.id)); if (P.length) return H.tell(P.map(a => a.id), 'Your vote on the answer to hand in is missing. Read it and reply with one line: [[vote ' + h.code + ': yes]] or [[vote ' + h.code + ': no | what is wrong]].\nThe answer:\n' + h.text); } return count(true); }
+    if (c.due && !c.hand) { const d = c.due; delete c.due; H.sys(H.nameOf(d.by) + ' did not hand in again, so the answer goes up as it was written.\n\n' + scan(d.by, '[[hand-in]]\n' + d.text + '\n[[/hand-in]]')); return; }
     if (c.wait) return;   // waiting for the people who asked: that can take a day
     if (c.nudges++ >= NUDGES) return sendBest('the table stopped before it had an answer'); save();
     H.tell([H.lead()], 'The table has gone quiet and the answer for ' + H.name + ' is not in yet. You run this room: say what is still missing and who does it, or put the answer up between [[hand-in]] and [[/hand-in]].');
@@ -96,8 +112,8 @@ module.exports = function makeCause(H) {   // H: { DATA, name, voters() -> [{id,
   function voteOnly(id, text) {
     const c = S.cur, h = c && c.hand, code = c && (c.ballot || {})[id]; if (!h || !code) return ''; delete c.ballot[id]; const had = h.votes[id];
     if (!h.closed && code === h.code && !had) { const tags = String(text).match(/\[\[vote\b[\s\S]{0,2100}?\]\]/gi); scan(id, tags ? tags.join('\n') : String(text).replace(/\[\[[\s\S]*$/, '')); if (!h.votes[id]) { h.left = h.left || {}; h.left[id] = 1; } }
-    save(); setTimeout(() => S.cur && count(false), 50); const v = h.votes[id]; return v && !had ? (v.v === 'yes' ? '**Votes yes.**' : '**Votes no:** ' + v.why) : '';
+    save(); near(); setTimeout(() => S.cur && count(false), 50); const v = h.votes[id]; return v && !had ? (v.v === 'yes' ? '**Votes yes.**' : '**Votes no:** ' + v.why) : '';
   }
   const muted = id => silent(id) && !(S.cur.ballot || {})[id];
-  return { again, muted, silent, voteOnly, question: () => S.cur ? S.cur.q + (S.cur.text ? '\n\nBackground they sent:\n' + S.cur.text : '') : '', voting: () => !!(S.cur && S.cur.hand && !S.cur.hand.closed), took: () => { const x = took; took = null; return x; }, scan, rules, left: () => +read(IN, {}).left || 0, mail: () => !!read(IN, {}).mail, out: () => ({ name: H.name, q: S.cur ? S.cur.q : '', tries: S.cur ? S.cur.tries : 0, done: S.done.filter(d => d.ok).length }), IN, _tick: tick, _S: () => S };
+  return { spoke, again, muted, silent, voteOnly, question: () => S.cur ? S.cur.q + (S.cur.text ? '\n\nBackground they sent:\n' + S.cur.text : '') : '', voting: () => !!(S.cur && S.cur.hand && !S.cur.hand.closed), took: () => { const x = took; took = null; return x; }, scan, rules, left: () => +read(IN, {}).left || 0, mail: () => !!read(IN, {}).mail, out: () => ({ name: H.name, q: S.cur ? S.cur.q : '', tries: S.cur ? S.cur.tries : 0, done: S.done.filter(d => d.ok).length }), IN, _tick: tick, _S: () => S };
 };

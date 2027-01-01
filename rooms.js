@@ -395,6 +395,7 @@ module.exports = function makeRooms(H) {
   async function act(b, remote) {
     if (['code', 'join', 'unlink', 'remove', 'team', 'auto', 'name', 'file', 'takeFiles', 'pool', 'leave-pool', 'help', 'board-me', 'board-post', 'board-ask', 'board-leave'].includes(b.do) && remote) return { err: 'Do this at the PC.' };
     if (remote && b.do === 'lend' && (b.addSource !== undefined || b.hostFiles !== undefined || b.subs !== undefined || b.subsMax !== undefined || b.team !== undefined || b.teamMail !== undefined)) return { err: 'Do this at the PC.' };
+    if (!b.sure && ((b.do === 'lend' && (b.on === false || b.team === false)) || b.do === 'quiz-drop' || b.do === 'leave-pool')) { const q = LEND.almost(b.do === 'lend' ? '' : b.do === 'quiz-drop' ? String(b.id) : ((S.pools.find(p => p.id === b.id) || {}).board || '-')); if (q) return { err: q, really: q }; }
     if (b.do === 'code') { codeNote = H.open ? await H.open().catch(e => String(e.message || e)) : ''; if (S.up) return { err: 'This room is linked to "' + S.up.name + '", which keeps the board. Make the code there.' }; const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; code = { code: Array.from(crypto.randomBytes(8), x => A[x % A.length]).join(''), until: Date.now() + 10 * 60000, tries: 0 }; }
     else if (b.do === 'join') {
       if (linked()) return { err: 'This room is already linked. Unlink it first.' };
