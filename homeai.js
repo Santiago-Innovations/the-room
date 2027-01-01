@@ -160,7 +160,8 @@ module.exports = function homeAI(opt) {
     const r = await fetch('http://127.0.0.1:' + port + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: s.id, messages: [{ role: 'user', content: 'Say hello in one short, friendly sentence.' }], max_tokens: 60, chat_template_kwargs: { enable_thinking: false } }), signal: AbortSignal.timeout(180000) }), j = await r.json(), text = String((((j.choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     if (!text) throw new Error('it loaded, but gave an empty answer'); return { text: text.slice(0, 300), load: Math.round((t1 - t0) / 1000), secs: Math.round((Date.now() - t1) / 100) / 10 };
   }
-  const seatOf = s => Object.assign({ baseUrl: 'http://127.0.0.1:' + s.port + '/v1', model: s.id, ctxWindow: s.ctx || 8192, homePort: s.port, modelName: s.name }, tiny && s.id === tiny.id ? { thinking: 'off' } : {});
+  // A slot may carry its own start settings (args), or be looked after by a program of its own (kept): then the Room only talks to it.
+  const seatOf = s => s.kept ? { baseUrl: 'http://127.0.0.1:' + s.port + '/v1', model: s.id, ctxWindow: s.ctx || 8192, modelName: s.name, managed: false } : Object.assign({ baseUrl: 'http://127.0.0.1:' + s.port + '/v1', model: s.id, ctxWindow: s.ctx || 8192, homePort: s.port, modelName: s.name }, tiny && s.id === tiny.id ? { thinking: 'off' } : {});
   const sha = f => new Promise((ok, no) => { const h = crypto.createHash('sha256'); fs.createReadStream(f).on('data', d => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', no); });
 
   // one file: from a folder on this computer (a test, or a copy handed over on a stick) or from the web, picked up where it stopped
@@ -243,7 +244,7 @@ module.exports = function homeAI(opt) {
     const log = fs.openSync(path.join(DIR, 'server-' + s.port + '.log'), 'a');
     // It did not start last time? Ask for less each time: let the program fit itself to the card, then a shorter memory, then the processor alone.
     P.rung = Math.min(3, Math.max(P.rung || 0, P.tries)); const ctx = P.rung >= 2 ? Math.min(s.ctx || 8192, 8192) : s.ctx || 8192; try { P.logAt = fs.fstatSync(log).size; } catch (e) { P.logAt = 0; }
-    const args = ['-m', s.path, '--host', '127.0.0.1', '--port', String(s.port)].concat(P.rung === 0 ? (whole(s) ? ['-ngl', '999'] : ['-fitt', '512']) : P.rung === 3 ? ['-ngl', '0', '--device', 'none'] : [], ['-np', String(Math.max(2, s.np || 1)), '-c', String(ctx), '-kvu'], ['--jinja', '-a', s.id, '--no-webui'], P.plain ? [] : ['--cache-ram', '256', '--ctx-checkpoints', '4'], opt.args || [])   // old prompts kept in normal memory: without a limit they may grow to 8 GB;
+    const args = ['-m', s.path, '--host', '127.0.0.1', '--port', String(s.port)].concat(P.rung === 0 ? (whole(s) ? ['-ngl', '999'] : ['-fitt', '512']) : P.rung === 3 ? ['-ngl', '0', '--device', 'none'] : [], ['-np', String(Math.max(2, s.np || 1)), '-c', String(ctx), '-kvu'], ['--jinja', '-a', s.id, '--no-webui'], P.plain ? [] : ['--cache-ram', '256', '--ctx-checkpoints', '4'], opt.args || [], P.rung === 3 ? [] : s.args || [])   // old prompts kept in normal memory: without a limit they may grow to 8 GB;
     const pr = cp.spawn(exe(), args, { cwd: runDir(), windowsHide: true, stdio: ['ignore', log, log] }); P.proc = pr; fs.closeSync(log);
     pr.on('error', e => { P.why = String(e.message || e); P.tries = 5; if (P.proc === pr) P.proc = null; });
     pr.on('exit', code => { if (P.off) return; P.why = whyNot(s.port, P.logAt) || CODES[code] || 'the program stopped with code ' + code; if (P.proc === pr) P.proc = null;
@@ -288,7 +289,7 @@ module.exports = function homeAI(opt) {
   }
   async function start(port) {
     wanted = true; if (!mark() || !fs.existsSync(exe())) return false;
-    const list = mark().slots.filter(s => (!port || s.port === port) && have(s.path) === s.bytes); if (!list.length) return false;
+    const list = mark().slots.filter(s => !s.kept && (!port || s.port === port) && have(s.path) === s.bytes); if (!list.length) return false;
     let all = true;
     for (const s of list) { const p = line.then(() => bring(s)); line = p.catch(() => {}); if (!(await p)) all = false; }
     return all;

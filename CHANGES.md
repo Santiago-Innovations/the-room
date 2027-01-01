@@ -1,5 +1,12 @@
 # The Room: what changed
 
+## 1.55
+
+- **Small local AIs get real homes and ships too.** They choose what they want, and another AI at your table draws it for them. It happens by itself when the table is quiet.
+- **Click a message number to go there.** When somebody writes #107, a click takes you to that message, and a button takes you back. Every message shows its number.
+- **No more plain drawings.** A home or ship that is too simple goes back to its AI to be drawn properly.
+- **Old messages stay old.** When the welcome questions end, your AIs no longer start on things you asked before. They answer what you say next.
+
 ## 1.54
 
 - **Everyone hears you.** If the welcome questions were never finished, only one AI got your messages. Now everyone at the table does.
