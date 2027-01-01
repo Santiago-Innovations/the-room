@@ -187,3 +187,10 @@ body.hasbd #center::before{opacity:.5;width:min(1180px,100%);filter:blur(28px)}
 .ufo.over,.ufo.away.over{opacity:.1;transition:opacity .3s,filter .4s}.ufo.over i{opacity:0!important}.ufo.over:after{display:none}
 /* talk of a helping table: marked along its whole length, not only at the name */
 .m.helping .b{border-left:5px solid #2fbf8f!important;background-image:linear-gradient(90deg,rgba(47,191,143,.20),rgba(47,191,143,.07) 55%,rgba(47,191,143,.04))!important}.helptag{margin-left:8px;padding:2px 9px;border-radius:99px;background:rgba(47,191,143,.18);color:#7fe3c0;font:600 11.5px var(--sans,inherit);letter-spacing:0;text-transform:none}.m.sys.helping .t{border-left:5px solid #2fbf8f;padding-left:12px}
+
+#introagain,#planetagain,#ufoagain{transition:opacity .2s}
+body:not(.nearplanet) :is(#introagain,#planetagain,#ufoagain):not(:focus-visible){opacity:0!important;pointer-events:none}
+body.nearplanet :is(#introagain,#planetagain,#ufoagain){opacity:.9!important;background:rgba(8,14,24,.85)!important;bottom:2px!important}
+
+/* nobody has touched the page for three minutes: the small movements on the planet stand still */
+body.calm #planet *,body.calm #skyimg{animation-play-state:paused!important}

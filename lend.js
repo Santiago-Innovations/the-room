@@ -45,7 +45,10 @@ module.exports = function makeLend(H) {   // H: { DATA, workDir, ai() -> {url, m
   // are this room's AIs answering right now? (they may be resting while something else has the card)
   const aiList = () => (H.ais && H.ais().length ? H.ais() : H.ai() ? [H.ai()] : []); const okAt = {};
   const probe = async () => { await Promise.all(aiList().map(a => fetch(String(a.url).replace(/\/v1\/?$/, '') + '/health', { signal: AbortSignal.timeout(2500) }).then(r => { if (r.ok) okAt[a.url] = Date.now(); else delete okAt[a.url]; }, () => { delete okAt[a.url]; }))); return aiUp(); };
-  const aiUp = () => aiList().length > 0 && aiList().every(a => Date.now() - (okAt[a.url] || 0) < 30000);
+  const aiUp = () => aiList().length > 0 && aiList().every(a => Date.now() - (okAt[a.url] || 0) < 30000 || !!(H.rested && H.rested(a.url)));
+  // load the ones that are resting, and wait; a stop ends the wait. false = one of them did not start
+  const wakeAll = async signal => { if (!H.wake) return true; const off = new Promise((ok, no) => { const f = () => no(new Error((cur && cur.stopped) || 'stopped')); if (signal.aborted) f(); else signal.addEventListener('abort', f, { once: true }); }); off.catch(() => {}); for (const a of aiList()) if (!(await Promise.race([off, H.wake(a.url).catch(() => false)]))) return false; return true; };
+  const touchAll = () => { if (H.touch) for (const a of aiList()) H.touch(a.url); };
   setInterval(() => { if (S.on) probe().catch(() => {}); }, 10000);
   const can = () => Object.keys(R).filter(n => R[n].uses === 'team' ? teamCan() >= 2 : R[n].uses === 'gpu' ? canAsk(n) && (R[n].needs !== 'vision' || (H.ais ? H.ais() : []).some(a => a.vision)) : S.cpu > 0);
   // The owner's own signed-in AIs, only when the owner turned that on. They get the question as text with their tools off, and
@@ -94,7 +97,8 @@ module.exports = function makeLend(H) {   // H: { DATA, workDir, ai() -> {url, m
     try {
       const files = []; for (const f of j.files) { files.push(await H.file(f.sha, f.size, j.project, f.url, fetching)); if (cur.stopped) throw new Error(cur.stopped); }
       const no1 = whyNot() || (active(j.project) ? '' : 'its time ended'); if (no1) { cur.stopped = no1; throw new Error(no1); }   // things may have changed during a long download
-      const own = textAsk(j.recipe) ? ownAIs() : [], local = S.gpu > 0 && aiUp();
+      const own = textAsk(j.recipe) ? ownAIs() : [], mayLocal = S.gpu > 0 && aiUp(), local = mayLocal && (R[j.recipe].uses === 'gpu' || own.length > 0) ? await wakeAll(cur.stop.signal) : mayLocal;
+      if (mayLocal && !local && !own.length) { cur.stopped = 'the local AI here did not start'; throw new Error(cur.stopped); } if (cur.stopped) throw new Error(cur.stopped);
       if (own.length) {   // asked from here, because the program that runs pieces is never given a sign-in
         S.asked++; asked = true; save(); cur.ran = Date.now(); const stop = new Promise((ok, no) => cur.stop.signal.addEventListener('abort', () => no(new Error(cur.stopped || 'stopped')), { once: true })); stop.catch(() => {}); long = setTimeout(() => halt('took too long'), 12 * 60000); if (local) await capOn(share(j, 'gpu')); if (cur.stopped) throw new Error(cur.stopped);
         const v = R[j.recipe].clean(await Promise.race([stop, R[j.recipe].run(j.params, files, { ais: local ? (H.ais && H.ais().length ? H.ais() : [H.ai()]) : [], own: own.map(a => ({ model: a.name, say: q => H.askSub(a.id, q) })) })]), j.params); if (!v) throw new Error('bad answer'); r = { out: v };
@@ -110,7 +114,7 @@ module.exports = function makeLend(H) {   // H: { DATA, workDir, ai() -> {url, m
       r = JSON.parse(fs.readFileSync(out, 'utf8')); }
     } catch (e) { r = { err: String(e.message || e).slice(0, 160) }; }
     const secs = (Date.now() - t0) / 1000, ran = cur.ran ? (Date.now() - cur.ran) / 1000 : 0; clearTimeout(long); roll(); S.used += secs; S.by[j.project] = (S.by[j.project] || 0) + secs; cur.began = 0;
-    if (R[j.recipe].uses === 'gpu') await capOff();
+    if (R[j.recipe].uses === 'gpu') { touchAll(); await capOff(); }
     if (r.err && !asked && R[j.recipe].uses === 'gpu' && !(await probe().catch(() => false))) cur.stopped = cur.stopped || 'the local AIs went to rest';   // the card was needed elsewhere
     if (cur.stopped && cur.stopped !== 'took too long') giveBack(j);   // the owner came back or the slot ended: another room can have it, nobody is blamed
     else { got.push({ project: j.project, w: j.w, i: j.i, out: r.out, err: r.err, pass: j.pass && r.out ? R.rules.passed(j.pass, r.out) : undefined, secs: Math.round(secs) }); if (r.out) S.pieces++; card(j, r.out ? 'done' : r.err || 'no answer'); }

@@ -62,7 +62,7 @@ module.exports = function (d) {
     d.sys('Today\'s background is by ' + d.seatName(seat) + ': "' + title + '".' + (s.pin ? ' A pinned one is showing, so it waits under Background until you pick it.' : ' The Background button at the top lets you pin it, skip it or go back to an earlier one.'));
     return '';
   }
-  const state = () => { const s = S(); return { on: s.on !== false, theme: s.theme || '', current: s.current || '', pin: !!s.pin, seats: seats().map(x => ({ id: x.id, name: d.seatName(x) })), making: s.run ? s.run.phase : '', artist: s.run && s.run.artist ? d.seatName(d.SEATS.find(y => y.id === s.run.artist) || { id: s.run.artist }) : '', next: s.on !== false && !s.pin && !s.run ? (s.last || 0) + DAY : 0, hist: s.hist.slice(-60).reverse().map(h => ({ id: h.id, title: h.title, by: h.byName, byId: h.by, at: h.at, idea: h.idea })) }; };
+  const state = () => { const s = S(); return { on: s.on !== false, theme: s.theme || '', current: s.current || '', pin: !!s.pin, seats: seats().map(x => ({ id: x.id, name: d.seatName(x) })), making: s.run ? s.run.phase : '', artist: s.run && s.run.artist ? d.seatName(d.SEATS.find(y => y.id === s.run.artist) || { id: s.run.artist }) : '', next: s.on !== false && !s.pin && !s.run ? (s.last || 0) + DAY : 0, hist: s.hist.slice(-60).reverse().map(h => ({ id: h.id, title: h.title, by: h.byName, byId: h.by, at: h.at, idea: h.idea, bad: !!h.failed })) }; };
   function set(b) { const s = S();
     if (b.on !== undefined) s.on = !!b.on;
     if (b.theme !== undefined) s.theme = String(b.theme || '').replace(/[<>\x00-\x1f]/g, ' ').trim().slice(0, 200);
@@ -76,11 +76,15 @@ module.exports = function (d) {
     if (b.remove) { const i = s.hist.findIndex(h => h.id === b.remove); if (i >= 0) { s.hist.splice(i, 1); try { fs.rmSync(path.join(DIR, b.remove + '.html'), { force: true }); } catch (e) {} if (s.current === b.remove) { s.current = ''; s.pin = false; } } }
     d.saveSettings(); d.broadcast('backdrop', state()); let err = ''; if (b.now) { if (s.run) delete s.run; err = start(true); } return Object.assign({ err: err || '' }, state()); }
   // the page reports that a shader did not compile or draw: the artist gets the error and fixes it, up to three times; meanwhile the earlier picture shows
-  function failed(id, log) { const s = S(), i = s.hist.findIndex(h => h.id === id); if (i < 0 || s.run) return; const h = s.hist[i], x = d.SEATS.find(y => y.id === h.by); if (!h.shader || h.failed) return; h.failed = true;
-    s.hist.splice(i, 1); try { fs.rmSync(path.join(DIR, id + '.html'), { force: true }); } catch (e) {} if (s.current === id) s.current = (s.hist[s.hist.length - 1] || {}).id || '';
+  // a card that is out of memory or has no WebGL2 is not the artist's mistake: the picture stays, the page tries it again later
+  const CARD = /graphics error \d|has no WebGL2|graphics card dropped/;
+  function failed(id, log) { if (CARD.test(String(log || ''))) return; const s = S(), i = s.hist.findIndex(h => h.id === id); if (i < 0 || s.run) return; const h = s.hist[i], x = d.SEATS.find(y => y.id === h.by); if (!h.shader || h.failed) return; h.failed = true;
+    if (s.current === id) s.current = (s.hist.filter(h => !h.failed).pop() || {}).id || '';   // it stays in the list, marked, and its file is kept
     if (x && x.enabled !== false && !d.isOut(x.id) && (h.tries || 0) < 3) { s.run = { phase: 'draw', at: Date.now(), ideas: { [x.id]: h.idea || h.title }, votes: {}, tried: [x.id], artist: x.id, order: [x.id], fixes: (h.tries || 0) + 1 }; note(x, 'Your background "' + h.title + '" did not run in the page. The error was:\n' + String(log || '').slice(0, 1500) + '\nLine numbers count from the first line of what you sent. Fix it and send the whole scene again with [[backdrop: ' + h.title + ']] ... [[/backdrop]].'); }
     go(); }
+  // a shader drawing is always shown in today's frame, so one saved long ago also slows down and fits itself to a small card
+  const page = f => { const t = fs.readFileSync(f, 'utf8'), m = t.match(/<script id="scene" type="x-shader\/x-fragment">([\s\S]*?)<\/script>/); return m ? fs.readFileSync(path.join(__dirname, 'backdrop_frame.html'), 'utf8').replace('/*SCENE*/', () => m[1]) : t; };
   const file = id => { const f = path.join(DIR, String(id).replace(/[^\w-]/g, '') + '.html'); return fs.existsSync(f) ? f : ''; };
   setInterval(() => { try { const s = S(); if (s.run) step(); else if (s.on !== false && !s.pin && Date.now() - (s.last || 0) > DAY && d.ready()) start(); } catch (e) {} }, 60000);
-  return { start, idea, vote, drawn, state, set, file, failed };
+  return { start, idea, vote, drawn, state, set, file, page, failed };
 };

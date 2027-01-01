@@ -47,7 +47,7 @@ window.SKYGL=function(){
   draw(GG,1.5,.6,GOFF,true);draw(GS,1,1.15,null,false);draw(GD,1,.9,null,false);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,FW,FH);gl.disable(gl.BLEND);gl.useProgram(PP);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex0);gl.generateMipmap(gl.TEXTURE_2D);gl.uniform1i(UT,0);gl.uniform1f(UE,.23);gl.uniform1f(UM,7.);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);
   if(!shown){shown=true;cv.classList.add('on');document.body.classList.add('skyon')}}
- function frame(){if(dead)return;requestAnimationFrame(frame);fr++;if(document.hidden||window.SKYOFF)return;var rs=innerWidth!==lastW||innerHeight!==lastH;if(still&&shown&&!rs)return;if(!rs&&(fr&1))return;lastW=innerWidth;lastH=innerHeight;size();if(!ok)return;render()}
+ function frame(){if(dead)return;requestAnimationFrame(frame);fr++;if(document.hidden||window.SKYOFF)return;var rs=innerWidth!==lastW||innerHeight!==lastH;if(still&&shown&&!rs)return;if(!rs&&fr%(window.CALM?CALM()?12:2:2))return;lastW=innerWidth;lastH=innerHeight;size();if(!ok)return;render()}
  cv.addEventListener('webglcontextlost',function(e){e.preventDefault();dead=true;cv.classList.remove('on')});
  document.body.appendChild(cv);requestAnimationFrame(frame);
  window.SKYGLINFO=function(){return {w:FW,h:FH,shown:shown,dead:dead,pts:GG.n+GS.n+GD.n}};
@@ -279,7 +279,7 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
    /* a Room whose places were drawn by hand keeps its five places just as they are; a free one is lent to a newcomer */
    if(KEEP.length&&at.length<=5)at=PB.map(function(b){if(at.indexOf(b)>=0)return b;var id=ex.length?ex.shift():'free-'+b;SLOT[id]=b;if(!nm[id])nm[id]={claude:'Claude',gpt:'GPT',gem:'Gemini',grok:'Grok',perp:'Perplexity'}[b];return id});
    else at=PB.filter(function(b){return at.indexOf(b)>=0}).concat(ex);
-   var box=document.getElementById('plots');if(!box)return;var n=at.length,gap=2000/n,sc=Math.min(.8,gap*.94/300);
+   var box=document.getElementById('plots');if(!box)return;var n=at.length,bar=document.getElementById('tabs'),br=bar&&bar.getBoundingClientRect(),side=!KEEP.length&&br&&br.width&&br.width<130&&br.right>innerWidth-6?2000*br.width/innerWidth:0,gap=(2000-side)/n,sc=Math.min(.8,gap*.94/300);
    if(lastPlots!==at.join()){lastPlots=at.join();[].forEach.call(box.querySelectorAll('.plot'),function(g){if(at.indexOf(g.getAttribute('data-id'))<0)g.remove()});
     at.forEach(function(id,i){var g=document.getElementById('pl_'+id),x=gap*(i+.5),y=PGY(x),a=Math.atan2(PGY(x+1)-PGY(x-1),2)*180/Math.PI;
      if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.id='pl_'+id;g.setAttribute('class','plot');g.setAttribute('data-id',id);g.innerHTML='<rect class="anchor" x="-6" y="-60" width="12" height="60" fill="none"/><g class="art"></g><g class="site"></g><rect class="tp" x="70" y="-64" width="10" height="66" rx="5" fill="url(#ptp)"/><text x="0" y="26"></text>';box.appendChild(g)}
@@ -328,6 +328,8 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
  var heard=false;function listen(){try{if(!heard&&typeof es!=='undefined'&&es){heard=true;es.addEventListener('spots',function(e){gotSpots(JSON.parse(e.data))})}}catch(e){}}listen();setTimeout(listen,1200);
  /* start over: an empty planet, and everyone claims and builds again */
  var uf=null;function ufos(){if(uf||!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))return;uf=document.createElement('button');uf.id='ufoagain';uf.textContent='New UFOs';uf.title='Every AI designs its own craft. Names and places stay.';uf.onclick=function(){if(!confirm('Ask every AI at the table to design its own UFO? It takes one short turn from each of them. Names and places stay.'))return;fetch('/crafts/ask',{method:'POST',headers:{'content-type':'application/json','x-room':K},body:'{}'}).then(function(r){return r.json()}).then(function(r){if(typeof toast==='function')toast(r.err||'They are drawing. Watch the sky.')}).catch(function(){})};document.body.appendChild(uf);if(KEEP.length)uf.style.left='58px';}
+ // the small buttons at the bottom left sit on the first home, so they only show while the mouse is down by the planet
+ addEventListener('mousemove',function(e){document.body.classList.toggle('nearplanet',e.clientY>innerHeight-130)},{passive:true});
  var ag=null;function again(){ufos();if(ag||KEEP.length||!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))return;ag=document.createElement('button');ag.id='planetagain';ag.textContent='New planet';ag.title='Clear the planet. Every AI picks its name and its spot again, and builds it in front of you.';ag.onclick=function(){if(!confirm('Start with an empty planet? Every AI at the table picks a name and a spot again. It takes one short turn from each of them.'))return;fetch('/spots/ask',{method:'POST',headers:{'content-type':'application/json','x-room':K},body:'{}'}).then(function(r){return r.json()}).then(function(r){if(typeof toast==='function')toast(r.err||'The planet is empty. They are on their way.')}).catch(function(){})};document.body.appendChild(ag)}
  land();setInterval(land,3000);setTimeout(spots,1500);setInterval(spots,45000);
  /* the craft: one per AI at the table, read from the real cards every second */
@@ -354,7 +356,7 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
     only coming back more than 3 px from there is a turn, so a ship that hovers does not flicker. */
  function face(u,x){if(u.fx===undefined)u.fx=x;if(u.west?x<u.fx:x>u.fx)u.fx=x;else if(Math.abs(x-u.fx)>3){u.west=!u.west;u.fx=x;u.b.classList.toggle('west',u.west)}}
  var CARDS=null;
- function fly(now){requestAnimationFrame(fly);if(document.hidden)return;var col=document.querySelector('#log .col')||document.querySelector('.composer');if(!col)return;var kr=col.getBoundingClientRect(),W=innerWidth,H=innerHeight,t=now/1000,cxm=kr.left+kr.width/2,half=kr.width/2,gw=Math.min(kr.left,W-kr.right),gut=Math.max(30,gw/2),sway=Math.max(0,gw/2-36);fc=(fc+1)%20;if(!fc||!CARDS)CARDS=[].map.call(document.querySelectorAll('.composer,footer .col>div:not(:empty)'),function(e){return e.getBoundingClientRect()});var cards=CARDS;
+ var fk=0;function fly(now){requestAnimationFrame(fly);if(document.hidden)return;if(window.CALM&&CALM()&&++fk%3)return;var col=document.querySelector('#log .col')||document.querySelector('.composer');if(!col)return;var kr=col.getBoundingClientRect(),W=innerWidth,H=innerHeight,t=now/1000,cxm=kr.left+kr.width/2,half=kr.width/2,gw=Math.min(kr.left,W-kr.right),gut=Math.max(30,gw/2),sway=Math.max(0,gw/2-36);fc=(fc+1)%20;if(!fc||!CARDS)CARDS=[].map.call(document.querySelectorAll('.composer,footer .col>div:not(:empty)'),function(e){return e.getBoundingClientRect()});var cards=CARDS;
   for(var k in U){var u=U[k];if(u.hold)continue;var i=u.i,f1=.05+.011*i,f2=.083+.007*((i*3)%5),g1=.061+.009*((i*2)%5),g2=.097+.006*i,p=i*1.7;u.t=(u.t||i*37.7)+(u.b.classList.contains('think')?.027:.017);
    var q=Math.sin(u.t*f1+p),s=Math.max(-1,Math.min(1,q*8)),tx=cxm+s*(half+gut)+sway*Math.sin(u.t*f2+p*2.3),ty=H*(.5+.3*Math.sin(u.t*g1+p*1.3)+.12*Math.cos(u.t*g2+p*.7));
    if(u.b.classList.contains('think')){var ow=u.b.classList.contains('own');tx=cxm+((u.x||tx)<cxm?-1:1)*(half+gut)+(ow?0:10*Math.sin(u.t*.9));if(ow)ty+=10*Math.sin(u.t*.9)}
@@ -436,7 +438,8 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
 (function(){
  if(window.ROOMLOOK==='classic')return;
  var hr=document.querySelector('header .hright');if(!hr)return;
- var ST=null,fr=null,shown='',open=false;
+ var ST=null,fr=null,shown='',open=false,again=0;
+ setInterval(function(){if(fr&&fr.contentWindow)try{fr.contentWindow.postMessage({bdcalm:window.CALM?CALM():0},'*')}catch(e){}},1000);
  function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
  var bt=document.createElement('button');bt.className='ghost';bt.id='bgbtn';bt.textContent='Background';bt.title='The picture behind the page. The table draws a new one about once a day; here you pin one, skip it, or go back to an earlier one.';bt.style.cssText='font:600 12.5px system-ui;padding:6px 11px;border-radius:10px;white-space:nowrap;cursor:pointer;width:auto;height:auto';
  bt.style.display='none';(document.querySelector('header .brand')||hr).appendChild(bt);
@@ -447,7 +450,7 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
  function apply(){var id=ST&&ST.current||'';if(id===shown)return;shown=id;
   if(fr){var old=fr;old.classList.remove('on');setTimeout(function(){if(old.parentNode)old.parentNode.removeChild(old)},1900);fr=null}
   window.SKYOFF=!!id;document.body.classList.toggle('hasbd',!!id);
-  if(id){fr=document.createElement('iframe');fr.id='bdrop';fr.setAttribute('sandbox','allow-scripts');fr.setAttribute('tabindex','-1');fr.setAttribute('aria-hidden','true');fr.src='/backdrop?id='+encodeURIComponent(id)+'&k='+encodeURIComponent(key());var f=fr;fr.onload=function(){f.classList.add('on')};document.body.appendChild(fr)}}
+  if(id){fr=document.createElement('iframe');fr.id='bdrop';fr.setAttribute('sandbox','allow-scripts');fr.setAttribute('tabindex','-1');fr.setAttribute('aria-hidden','true');fr.src='/backdrop?id='+encodeURIComponent(id)+'&v=2&k='+encodeURIComponent(key());var f=fr;fr.onload=function(){f.classList.add('on')};document.body.appendChild(fr)}}
  function when(t){try{return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'})}catch(e){return ''}}
  function draw(){if(!ST){pn.innerHTML='<div class="bgl">Loading\u2026</div>';return}
   var cur=null;ST.hist.forEach(function(h){if(h.id===ST.current)cur=h});
@@ -462,7 +465,7 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
   h+='<label class="bgc"><input type="checkbox" data-bg="on"'+(ST.on?' checked':'')+'> A new one every day</label>';
   h+='<div class="bgs" style="margin-top:8px">Theme. Leave it empty and they follow the work.</div><div class="bgr"><input type="text" id="bgtheme" maxlength="200" placeholder="for example: old scrolls, anatomy, detective work" value="'+esc(ST.theme)+'"><button data-bg="theme">Save</button></div>';
   h+='<div id="bgmsg" class="bgs" style="color:#ffb9a8"></div>';
-  if(ST.hist.length){h+='<div class="bgh" style="margin-top:10px">Earlier ones</div><div class="bglist">';ST.hist.forEach(function(x){h+='<div class="bgi'+(x.id===ST.current?' cur':'')+'"><span title="'+esc(x.idea)+'"><b>'+esc(x.title)+'</b> '+esc(x.by)+' \u00B7 '+when(x.at)+'</span><button data-bgshow="'+esc(x.id)+'">Show</button><button data-bgrm="'+esc(x.id)+'" title="Delete it for good">\u00D7</button></div>'});h+='</div>'}
+  if(ST.hist.length){h+='<div class="bgh" style="margin-top:10px">Earlier ones</div><div class="bglist">';ST.hist.forEach(function(x){h+='<div class="bgi'+(x.id===ST.current?' cur':'')+'"><span title="'+esc(x.idea)+'"><b>'+esc(x.title)+'</b> '+esc(x.by)+' \u00B7 '+when(x.at)+(x.bad?' \u00B7 did not run':'')+'</span><button data-bgshow="'+esc(x.id)+'">Show</button><button data-bgrm="'+esc(x.id)+'" title="Delete it for good">\u00D7</button></div>'});h+='</div>'}
   var th=document.getElementById('bgtheme'),keep=th&&document.activeElement===th?th.value:null;pn.innerHTML=h;if(keep!==null){th=document.getElementById('bgtheme');th.value=keep;th.focus()}}
  bt.onclick=function(e){e.stopPropagation();open=!open;pn.style.display=open?'block':'none';if(open){var r=bt.getBoundingClientRect();pn.style.top=(r.bottom+8)+'px';pn.style.right=Math.max(8,innerWidth-r.right)+'px';draw();load()}};
  document.addEventListener('click',function(e){if(open&&!pn.contains(e.target)&&e.target!==bt){open=false;pn.style.display='none'}});
@@ -471,6 +474,6 @@ var pe=document.getElementById('planet');if(pe)pe.innerHTML=base+'<g id="plots">
   else if(s)send({show:s,pin:true});else if(rm){if(t.getAttribute('data-sure')){send({remove:rm})}else{t.setAttribute('data-sure','1');t.textContent='Sure?'}}});
  pn.addEventListener('change',function(e){if(e.target.getAttribute('data-bg')==='on')send({on:e.target.checked})});
  pn.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.id==='bgtheme')send({theme:e.target.value})});
- addEventListener('message',function(e){if(!fr||e.source!==fr.contentWindow||!e.data||!e.data.bdfail)return;var k=key(),id=shown;if(!k||!id)return;fetch('/backdrop/fail',{method:'POST',headers:{'x-room':k},body:JSON.stringify({id:id,log:String(e.data.bdfail)})}).then(function(){setTimeout(load,800)}).catch(function(){})});
+ addEventListener('message',function(e){if(!fr||e.source!==fr.contentWindow||!e.data||!e.data.bdfail)return;var k=key(),id=shown;if(!k||!id)return;fr.remove();fr=null;window.SKYOFF=false;document.body.classList.remove('hasbd');if(/graphics error \d|has no WebGL2|graphics card dropped/.test(String(e.data.bdfail))){clearTimeout(again);if(/has no WebGL2/.test(String(e.data.bdfail)))return;again=setTimeout(function(){if(shown===id&&!fr){shown='';apply()}},300000);return}fetch('/backdrop/fail',{method:'POST',headers:{'x-room':k},body:JSON.stringify({id:id,log:String(e.data.bdfail)})}).then(function(){setTimeout(load,800)}).catch(function(){})});
  setTimeout(load,1200);setInterval(load,60000);window.BGLOAD=load;
 })();

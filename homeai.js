@@ -239,7 +239,7 @@ module.exports = function homeAI(opt) {
   function whole(s) { if (!tiny || s.id !== tiny.id || card().kind !== 'cuda') return false; try { const free = opt.freeMB !== undefined ? opt.freeMB : Math.max(...cp.execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 8000 }).toString().trim().split(/\r?\n/).map(Number)); return free >= s.bytes / 1048576 + 400; } catch (e) { return false; } }
   function launch(s) {
     if (procs[s.port] && procs[s.port].proc) return;
-    const P = procs[s.port] = procs[s.port] || { tries: 0 };
+    const P = procs[s.port] = procs[s.port] || { tries: 0 }; P.resting = false;
     runtime();
     const log = fs.openSync(path.join(DIR, 'server-' + s.port + '.log'), 'a');
     // It did not start last time? Ask for less each time: let the program fit itself to the card, then a shorter memory, then the processor alone.
@@ -247,17 +247,17 @@ module.exports = function homeAI(opt) {
     const args = ['-m', s.path, '--host', '127.0.0.1', '--port', String(s.port)].concat(P.rung === 0 ? (whole(s) ? ['-ngl', '999'] : ['-fitt', '512']) : P.rung === 3 ? ['-ngl', '0', '--device', 'none'] : [], ['-np', String(Math.max(2, s.np || 1)), '-c', String(ctx), '-kvu'], ['--jinja', '-a', s.id, '--no-webui'], P.plain ? [] : ['--cache-ram', '256', '--ctx-checkpoints', '4'], opt.args || [], P.rung === 3 ? [] : s.args || [])   // old prompts kept in normal memory: without a limit they may grow to 8 GB;
     const pr = cp.spawn(exe(), args, { cwd: runDir(), windowsHide: true, stdio: ['ignore', log, log] }); P.proc = pr; fs.closeSync(log);
     pr.on('error', e => { P.why = String(e.message || e); P.tries = 5; if (P.proc === pr) P.proc = null; });
-    pr.on('exit', code => { if (P.off) return; P.why = whyNot(s.port, P.logAt) || CODES[code] || 'the program stopped with code ' + code; if (P.proc === pr) P.proc = null;
+    pr.on('exit', code => { if (pr.rested) { if (P.proc === pr) P.proc = null; return; } if (P.off) return; P.why = whyNot(s.port, P.logAt) || CODES[code] || 'the program stopped with code ' + code; if (P.proc === pr) P.proc = null;
       if (wanted && !P.plain && /invalid argument|unknown argument|unrecognized/i.test(P.why)) { P.plain = true; return launch(s); }   // a version that does not know the two memory limits starts without them
       if (wanted && cudaTrouble(P.why) && runDir() === RUN) { P.swapping = true; toVulkan().then(() => { P.tries = 0; P.rung = 0; P.swapping = false; if (wanted) launch(s); }, e => { P.swapping = false; P.tries = 5; P.why = 'the graphics driver is too old for it, and the version for older drivers could not be fetched: ' + String(e.message || e).slice(0, 120) + '. Updating the NVIDIA driver also fixes it'; }); return; }
-      if (wanted && P.tries++ < 5) P.timer = setTimeout(() => launch(s), 4000 * P.tries); });
+      if (wanted && P.tries++ < 5) P.timer = setTimeout(async () => { if (!(await upAt(s.port))) launch(s); }, 4000 * P.tries); });   // another Room may have brought it up meanwhile
   }
   // the last thing the model program complained about, in its own words
   function whyNot(port, from) { try { const f = path.join(DIR, 'server-' + port + '.log'), t = fs.readFileSync(f).subarray(from || 0).toString('utf8').split(/\r?\n/).filter(l => /error|fail|unable|not enough|out of|unknown|unsupported|cannot|invalid argument/i.test(l)); return (t.pop() || '').replace(/^[\d.\s|IWEDiwed:-]+/, '').slice(0, 200); } catch (e) { return ''; } }
   const problem = port => { if (!mark()) return 'no model is installed'; if (!fs.existsSync(exe())) return 'the program that runs the model is missing'; const s = mark().slots.find(x => x.port === port); if (!s) return 'this model is no longer on the list'; if (have(s.path) !== s.bytes) return 'the model file is missing or incomplete: ' + s.path; const P = procs[port]; return (P && P.why) || 'the model was still loading after 6 minutes'; };
   // how much of the model went onto the graphics card, from the program's own log
   function onCard(s) { try { const t = fs.readFileSync(path.join(DIR, 'server-' + s.port + '.log')).subarray((procs[s.port] || {}).logAt || 0).toString('utf8'), m = [...t.matchAll(/offloaded (\d+)\/(\d+) layers to GPU/g)].pop(); return m ? [+m[1], +m[2]] : null; } catch (e) { return null; } }
-  function tellSpeed(s) { const P = procs[s.port], c = onCard(s); if (!P || !opt.note || card().kind !== 'cuda') return; const n = P.rung === 3 ? 0 : c ? c[0] : -1, of = c ? c[1] : 0; if (n < 0 || (of && n >= of)) return;
+  function tellSpeed(s) { const P = procs[s.port], c = onCard(s); if (!P || P.told || !opt.note || card().kind !== 'cuda') return; const n = P.rung === 3 ? 0 : c ? c[0] : -1, of = c ? c[1] : 0; if (n < 0 || (of && n >= of)) return; P.told = true;   // once: it loads again after every rest
     opt.note(s.name + (n ? ' only fits partly on the graphics card (' + n + ' of ' + of + ' layers). The rest runs from normal memory, so it answers slower.' : ' did not fit on the graphics card, so it runs from normal memory and answers slowly.') + ' A smaller model, or one model for both seats, would be faster.'); }
   // start every mind (or the one on a given port) and wait until it answers
   // Two models that do not both fit: a seat on normal memory is far slower than two seats sharing the one that is on the card.
@@ -294,10 +294,27 @@ module.exports = function homeAI(opt) {
     for (const s of list) { const p = line.then(() => bring(s)); line = p.catch(() => {}); if (!(await p)) all = false; }
     return all;
   }
+  // A model nobody has talked to for a while gives its memory back; its next turn loads it again. Its own log grows with every
+  // question, whichever Room asked, so a quiet log means a quiet model.
+  const REST = +opt.restMin || 0, TICK = opt.restTick || 60000;
+  const restMs = s => (REST || (os.freemem() < os.totalmem() * 0.15 ? 5 : (s.bytes || 0) > 6e9 ? 30 : 10)) * 60000;
+  const touch = port => { const s = mark() && mark().slots.find(x => x.port === port), P = procs[(s && s.via) || port]; if (P) P.used = Date.now(); };
+  // not loaded right now, but nothing is wrong: it was put to rest here, or nobody has needed it since this Room opened
+  const rested = port => { const m = mark(), s = m && m.slots.find(x => x.port === port), a = s && s.via ? m.slots.find(x => x.port === s.via) : s; if (!a || a.kept || have(a.path) !== a.bytes || !fs.existsSync(exe())) return false; const P = procs[a.port]; return !P || (!P.proc && !P.swapping && !!P.resting && P.tries < 5); };
+  const working = async port => { try { const r = await fetch('http://127.0.0.1:' + port + '/slots', { signal: AbortSignal.timeout(2500) }); const j = r.ok && await r.json(); return Array.isArray(j) && j.some(x => x.is_processing); } catch (e) { return e && e.name === 'TimeoutError'; } };
+  async function restOne(s) {
+    const P = procs[s.port]; if (!P || !P.proc || P.swapping) return;
+    let size = 0; try { size = fs.statSync(path.join(DIR, 'server-' + s.port + '.log')).size; } catch (e) {}
+    if (size !== P.size || !P.used) { P.size = size; P.used = Date.now(); return; }
+    if (Date.now() - P.used < restMs(s) || await working(s.port) || !P.proc || Date.now() - P.used < restMs(s)) return;
+    const pr = P.proc; pr.rested = true; P.resting = true; P.proc = null; P.used = 0; P.size = -1; try { pr.kill(); } catch (e) {}
+    await new Promise(ok => { if (pr.exitCode !== null || pr.signalCode) return ok(); pr.once('exit', ok); setTimeout(ok, 5000); });
+  }
+  if (opt.restMin !== 0) setInterval(() => { const m = mark(); if (m) for (const s of m.slots) if (!s.kept && !s.via) if (procs[s.port] && procs[s.port].proc) line = line.then(() => restOne(s)).catch(() => {}); }, TICK).unref();
   function stop() { wanted = false; for (const k in procs) { clearTimeout(procs[k].timer); if (procs[k].proc) { try { procs[k].proc.kill(); } catch (e) {} procs[k].proc = null; } } }
   process.on('exit', () => { for (const k in procs) if (procs[k].proc) try { procs[k].proc.kill(); } catch (e) {} });
 
-  return { choices, getOne, check, repair, tryOut, better, problem, plan, recommend, slots, minds, add, remove, twice, reset, install, ready, installed, start, stop, port: PORT, mark, card,
+  return { choices, getOne, check, repair, tryOut, better, problem, plan, recommend, slots, minds, add, remove, twice, reset, install, ready, installed, start, stop, touch, rested, port: PORT, mark, card,
     status: () => Object.assign({}, st, { ready: ready(), running: Object.values(procs).some(p => p.proc) }),
     // the small model answers straight away: long thinking would fill its short memory
     // one seat per mind: a model that serves two minds gives two seats on the same address

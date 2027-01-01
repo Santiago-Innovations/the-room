@@ -17,6 +17,7 @@
 // it is what the others see as "time left". --vram: GB of card memory the job needs (default 4).
 // A job sees only its own card (CUDA_VISIBLE_DEVICES), so inside the job that card is device 0.
 'use strict';
+require('./retry.js');
 const fs = require('fs'), path = require('path'), os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const pc = require('./pcstate'), W = require('./where');

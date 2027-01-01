@@ -7,6 +7,7 @@
 // and seat it in one, per-mind stop, thinking gears, usage readout.
 // MIT License.
 'use strict';
+require('./retry.js');
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os'), zlib = require('zlib');
 require('dns').setDefaultResultOrder('ipv4first');   // the project board only compares helpers that arrive over the same kind of address, so every Room prefers the same one; the other kind is still used when it is the only one that works
 const { spawn, exec } = require('child_process');
@@ -188,6 +189,8 @@ function outLine(seat) {
 function handOver(seat, left) {
   const st = seatState[seat.id], c = coverFor(seat.id);
   if (!c) { for (const k of ['lockNote', 'jobNotes']) if (left[k]) st[k] = left[k]; saveSeats(); return sys('Everyone at the table is out of office. It starts again by itself when the first one is back.'); }
+  // its own place and ship are for itself to draw: that waits until it is back
+  const draw = (left.jobNotes || []).filter(x => /\[\[(?:spot|craft)\]\]/.test(x)); if (draw.length) { st.jobNotes = (st.jobNotes || []).concat(draw); st.wake = true; left.jobNotes = left.jobNotes.filter(x => !draw.includes(x)); if (!left.jobNotes.length) delete left.jobNotes; saveSeats(); }
   const notes = [];
   if (plan && plan.locked && !plan.held && plan.builder === seat.id) { plan.builder = c.id; savePlan(); notes.push('it was building the locked plan in #' + plan.n + '. You are the builder now: check what is already done and carry on from there. The plan:\n' + plan.text); }
   if (left.jobNotes) notes.push('it had not read these job results yet:\n' + left.jobNotes.join('\n'));
@@ -233,7 +236,7 @@ const MONITOR = require('./monitor.js')({ src: path.join(__dirname, 'LiteTask.ex
 let CHECKUP = null;   // the checkup (checkup.js), once the Room is up
 let fetching = null;   // the chosen model on its way: { name, err }
 const tableOut = () => ({ cause: !!CFG.cause, monitor: MONITOR.can, need: CHECKUP ? CHECKUP.need() : {}, picking: fetching && Object.assign({ pct: HAI.status().pct, text: HAI.status().text }, fetching), lead: (leadSeat() || {}).id || '', better: HAI.better(), rotate: settings.rotate !== false, seats: CFG.seats.filter(x => !(hollow(x) && x.enabled === false)).map(x => ({ id: x.id, pcAcct: !ownRoomOk(x), name: (seatState[x.id] || {}).name || x.name, color: x.color, local: isLocal(x), safe: causeSafe(x), hollow: hollow(x), modelName: isLocal(x) ? String(x.modelName || x.model || '').slice(0, 60) : '', added: !!x.added, on: x.enabled !== false && !barred(x), until: ((seatState[x.id] || {}).restUntil > Date.now() && !seatState[x.id].outGuess && !seatState[x.id].checking && seatState[x.id].restUntil) || 0, out: (seatState[x.id] || {}).restUntil > Date.now() && !seatState[x.id].checking, checking: !!(seatState[x.id] || {}).checking })) });
-const swapOut = () => { const a = settings.swapAsk, o = a && CFG.seats.find(x => x.id === a.out && x.enabled !== false), i = a && CFG.seats.find(x => x.id === a.in && x.enabled === false); return o && i && (seatState[o.id] || {}).restUntil > Date.now() && !((seatState[i.id] || {}).restUntil > Date.now()) ? { out: o.id, outName: o.name, in: i.id, inName: i.name, until: seatState[o.id].restUntil } : null; };
+const swapOut = () => { const a = settings.swapAsk, o = a && CFG.seats.find(x => x.id === a.out && x.enabled !== false), i = a && CFG.seats.find(x => x.id === a.in && x.enabled === false); return o && i && (seatState[o.id] || {}).restUntil > Date.now() && !((seatState[i.id] || {}).restUntil > Date.now()) ? { out: o.id, outName: (seatState[o.id] || {}).name || o.name, in: i.id, inName: (seatState[i.id] || {}).name || i.name, until: seatState[o.id].restUntil } : null; };
 const PAGE_MSGS = 120;
 const initPayload = () => ({ knowStop: !!settings.knowsStop, extra: !!CFG.sessionId, table: tableOut(), swap: swapOut(), checks: checksOut(), answers: openAnswers(), owners: settings.owners || {}, approvals: asksOut(), needs: needsOut(), remembered: rememberedOut(), fence: !!CFG.fence, session: { id: CFG.sessionId || 'main', name: ROOM_NAME }, ledger: SESS.ledger(), setup: settings.setupDraft || null, rooms: ROOMS.out(), progress: PROGRESS.out(), tests: TESTS.out(), you: CFG.you, token: TOKEN, work: WORK, seats: SEATS.map(seatInfo), messages: messages.slice(-PAGE_MSGS), more: messages.length > PAGE_MSGS, status: status(), pulse, usage, live, sys: sysNow });
 function post(from, text, extra) {
@@ -429,6 +432,7 @@ function buildPrompt(seat, batch, mode, fresh, draft) {
   if (fresh) { st.memSig = memSig(seat); st.shelves = []; }
   else if (st.memSig !== memSig(seat)) { const d = memoryDelta(seat, st.memSig); if (d.length) p += 'Memory changed since your last turn:' + d.join('\n') + '\n\n'; st.memSig = memSig(seat); }
   p += outLine(seat) + ROOMS.line(st, fresh) + lineNow();
+  if (seat.kind === 'cli' && /perplexity/i.test(seat.cmd || '')) p += 'Cards, buttons and sign-in windows from your own app do not reach ' + CFG.you + ' here, and your questions there are turned down by themselves. Never say you put up a card. If you need something connected, say once in plain words where in the Perplexity app to do it and whether you know it will work for this, or leave it to an AI here that can reach it.\n\n';
   if (st.jobNotes && st.jobNotes.length) { p += st.jobNotes.join('\n') + '\n\n'; delete st.jobNotes; delete st.jobHeld; }
   if (st.lockNote) { p += st.lockNote + '\n\n'; delete st.lockNote; }
   if (st.catchup) { p += 'You were out of your usage limit. Instead of the ' + (st.catchup.b - st.catchup.a + 1) + ' messages you missed (#' + st.catchup.a + ' to #' + st.catchup.b + '), here is a catch-up note from ' + st.catchup.from + '. Open a missed message only if you truly need its detail:\n' + st.catchup.text + '\n\n'; delete st.catchup; }
@@ -772,6 +776,7 @@ function cutIn(m) {
 async function localTurn(seat, st, prompt) {
   const helper = /-(note|check|side)$/.test(seat.id);
   const emit = ev => { if (helper) return; (live[seat.id] = live[seat.id] || []).push(ev); if (live[seat.id].length > 200) live[seat.id].shift(); broadcast('act', { seat: seat.id, ev }); };
+  if (seat.managed) HAI.touch(seat.homePort);
   let up = false; try { up = (await fetch(String(seat.baseUrl).replace(/\/v1\/?$/, '') + '/health', { signal: AbortSignal.timeout(3000) })).ok; } catch (e) {}
   if (!up && !seat.managed) try { up = (await fetch(String(seat.baseUrl).replace(/\/$/, '') + '/models', { signal: AbortSignal.timeout(3000) })).ok; } catch (e) {}   // a server that has no health page (Ollama, LM Studio)
   if (!up && seat.managed) { emit({ t: 'think', text: 'Loading the model\u2026' }); up = await HAI.start(seat.homePort).catch(() => false); }   // the Room's own local AI: wait for it to load instead of sitting the turn out
@@ -1088,6 +1093,12 @@ async function runHttp(seat, prompt) {
   } catch (e) { return { text: '', err: String(e.message || e) }; }
   finally { clearTimeout(timer); running.delete(seat.id); }
 }
+// a small local AI copies its own old posts: what it said twice in the same words is left out of what it reads, and is not posted again
+const flat = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+// the same again, also when only a few words differ: most of the words of both are shared
+const alike = (a, b) => { a = flat(a); b = flat(b); if (a === b) return true; const W = s => new Set(s.match(/[\p{L}\p{N}]+/gu) || []), A = W(a), B = W(b); if (Math.min(A.size, B.size) < 12) return false; let n = 0; for (const w of A) if (B.has(w)) n++; return n / (A.size + B.size - n) >= 0.7; };
+const tailFor = seat => { const L = tail(); if (seat.kind !== 'local') return L; const mine = L.filter(m => m.from === seat.id); return L.filter(m => m.from !== seat.id || !mine.some(x => x !== m && alike(x.text, m.text))); };
+const saidBefore = (seat, text) => seat.kind === 'local' && flat(text).length > 40 && messages.slice(-400).filter(m => m.from === seat.id && m.kind === 'msg').slice(-8).some(m => alike(m.text, text));
 const tail = () => talked().filter(m => m.from !== 'room').slice(-CFG.contextMessages);
 const isStopped = seat => stopFlag || stopped.has(seat.id);
 // Seats with their own memory get only what is new. A seat just brought in from an earlier chat
@@ -1101,6 +1112,7 @@ function smallTurn(seat, st) {
   const go = async () => {
     const root = String(seat.baseUrl).replace(/\/$/, ''), emit = text => broadcast('act', { seat: seat.id, ev: { t: 'think', text } });
     const up = async u => { try { return (await fetch(u, { signal: AbortSignal.timeout(3000) })).ok; } catch (e) { return false; } };
+    if (seat.managed) HAI.touch(seat.homePort);
     let ok = await up(root.replace(/\/v1$/, '') + '/health') || (!seat.managed && await up(root + '/models'));
     if (!ok && seat.managed) { emit('Loading the model…'); ok = await HAI.start(seat.homePort).catch(() => false); }
     if (!ok) return { text: '', err: 'its model did not start' + (seat.managed ? ' (' + HAI.problem(seat.homePort) + ')' : '') };
@@ -1125,12 +1137,12 @@ async function callSeat(seat, batch, mode, draft) {
   if (sat(seat.id) !== undefined) { delete settings.sitting[seat.id]; delete st.small; saveSettings(); }   // it was spoken to: awake from here on, and the answer comes before its name and its place
   if (st.small && seat.kind === 'local') return smallTurn(seat, st);
   if (memoryless(seat)) {
-    const p = buildPrompt(seat, tail(), mode, true, draft);
+    const p = buildPrompt(seat, tailFor(seat), mode, true, draft);
     return seat.kind === 'openai' ? runHttp(seat, p) : runCli(seat, st, p);
   }
   const brief = st.session && !st.briefed;
   const carriesCharter = brief || !st.session;
-  let r = await runTurn(seat, st, brief ? buildPrompt(seat, tail(), 'new', true) : buildPrompt(seat, batch, mode, !st.session, draft));
+  let r = await runTurn(seat, st, brief ? buildPrompt(seat, tailFor(seat), 'new', true) : buildPrompt(seat, batch, mode, !st.session, draft));
   if (r.text || isStopped(seat)) { if (r.session) { st.session = r.session; st.fork = false; st.briefed = true; } if (r.text && st.brief && !st.briefRead && (carriesCharter || (live[seat.id] || []).some(e => e.path && path.resolve(e.path).toLowerCase() === path.resolve(st.brief).toLowerCase()) || JSON.stringify(live[seat.id] || []).toLowerCase().includes(path.basename(st.brief).toLowerCase()))) { st.briefRead = true; broadcast('init', initPayload()); } saveSeats(); return r; }
   if (isLimit(r.err)) { restSeat(seat, r.err); saveSeats(); return r; }   // out of quota: keep the chat, wait for the reset
   if (st.from) { saveSeats(); return r; }   // never throw away a chat you chose for it; show the error instead
@@ -1151,7 +1163,7 @@ async function callSeat(seat, batch, mode, draft) {
     if (!first && r.err) sys(seatName(seat) + ': first try failed, retrying another way.');
     first = false;
     st.session = null; st.mode = m;
-    r = await runCli(seat, st, buildPrompt(seat, tail(), 'new', true));
+    r = await runCli(seat, st, buildPrompt(seat, tailFor(seat), 'new', true));
     if (r.text || isStopped(seat)) break;
   }
   if (r.session) st.session = r.session;
@@ -1289,6 +1301,11 @@ function finishSeat(seat, r) {
   if (CAUSE && r.text) CAUSE.spoke(seat.id);
   if (CAUSE && CAUSE.silent(seat.id)) { const v = CAUSE.voteOnly(seat.id, r.text || ''); if (v) post(seat.id, v, { quiet: true }); saveSeats(); broadcast('status', status()); return; }
   if (CAUSE) { const say = String(r.text || r.err || '').replace(/\s+/g, ' ').trim(), same = say && !/^(PASS|NOD)\b/i.test(say) && cSaid[seat.id] === say; cSaid[seat.id] = say; const rep = r.text && !isStopped(seat) ? CAUSE.again(seat.id, r.text) : ''; if (same || rep) { saveSeats(); broadcast('status', status()); return; } }
+  if (r.text && !isStopped(seat) && saidBefore(seat, r.text)) {
+    const st0 = seatState[seat.id], mine = messages.filter(m => m.from === seat.id && m.kind === 'msg').pop(), asked = messages.filter(m => m.from === 'you' && !m.cause && (!(m.to && m.to.length) || m.to.includes(seat.id)) && (!mine || m.n > mine.n)).pop(); st0.session = null; st0.briefed = false;
+    if (asked && st0.again !== asked.n) { st0.again = asked.n; st0.jobNotes = (st0.jobNotes || []).concat('You were about to post exactly what you posted before, so it was not posted. Forget that subject. Answer only this, in new words, or reply PASS: "' + String(asked.text).slice(0, 600) + '"'); st0.wake = true; setTimeout(kick, 400); }
+    saveSeats(); broadcast('status', status()); return;
+  }
   if (stopped.has(seat.id) && !r.text) sys(seatName(seat) + ' stopped.');
   else if (!r.text) { if (!stopFlag && !(resting[seat.id] > Date.now())) post('room', seatName(seat) + ' could not answer: ' + r.err, Object.assign({ kind: 'system' }, extra)); }
   else if (/^NOD\b/i.test(r.text) && r.text.length < 40) { post(seat.id, 'NOD', Object.assign({ kind: 'nod', plan: sawPlan(seat) ? plan.n : undefined }, extra)); nod(seat); }
@@ -1322,7 +1339,7 @@ function finishSeat(seat, r) {
     text = text.replace(/\[\[craft\]\]([\s\S]*?)(\[\[\/craft\]\]|(?=\[\[)|$)/gi, (_, body) => { const c = CRAFTS.clean(body); if (!c) { if (!((settings.craftTries || {})[seat.id] > 1)) { settings.craftTries = settings.craftTries || {}; settings.craftTries[seat.id] = (settings.craftTries[seat.id] || 0) + 1; saveSettings(); st.jobNotes = (st.jobNotes || []).concat('Your [[craft]] tag could not be read, so you still fly the ordinary saucer. Send it again in one short reply: one JSON object between [[craft]] and [[/craft]], with double quotes around names and values and single quotes inside the drawing.'); st.wake = true; } return ''; }
       const df = drawFor(seat, body, 'craft'), who = df.who, own = who || seat; if (df.err) return drawWrong(seat, df.err); if (tooPlain(seat, 'craft', c, who)) return '\n' + seatName(seat) + ' is adding more detail to ' + (who ? seatName(who) + "'s" : 'its') + ' ship.\n'; if (who) { c.drawnBy = seat.id; drawnFor(seat, 'craft'); } keepLast('crafts', own.id); settings.crafts = settings.crafts || {}; settings.crafts[own.id] = Object.assign(c, { at: Date.now() }); if (settings.craftTries) delete settings.craftTries[seat.id]; saveSettings(); broadcast('spots', spotsOut()); return '\n' + (who ? seatName(seat) + ' drew a ship for ' + seatName(who) : seatName(seat) + ' built its own craft') + (c.name ? ': **' + c.name.replace(/\*/g, '') + '**' : '') + '.\n'; });
     text = text.replace(/\s*\[\[spotagain\]\]/g, () => { if (seat.kind === 'local') { st.small = { spot: true }; st.wake = true; } return ''; });
-    text = text.replace(/\[\[spot\]\]([\s\S]*?)(\[\[\/spot\]\]|$)/gi, (_, body) => { const sp = SPOTS.clean(body, seatName(seat)); if (!sp) { try { fs.writeFileSync(path.join(DATA, 'spot-unread-' + seat.id + '.txt'), String(body).slice(0, 12000)); } catch (e) {} const z = seatState[seat.id]; z.jobNotes = (z.jobNotes || []).concat('Your [[spot]] tag could not be read, so nothing was saved. Put one JSON object between [[spot]] and [[/spot]], with double quotes around every name and value.'); return ''; } const df = drawFor(seat, body, 'spot'), who = df.who, own = who || seat; if (df.err) return drawWrong(seat, df.err); if (tooPlain(seat, 'spot', sp, who)) return '\n' + seatName(seat) + ' is adding more detail to ' + (who ? seatName(who) + "'s" : 'its') + ' place.\n'; if (who) { Object.assign(sp, { drawnBy: seat.id, shot: Date.now() }); drawnFor(seat, 'spot'); } keepLast('spots', own.id); settings.spots = settings.spots || {}; settings.spots[own.id] = Object.assign(sp, { at: Date.now() }); settings.spotsV = (settings.spotsV || 0) + 1; saveSettings(); broadcast('spots', spotsOut()); return '\n' + (who ? seatName(seat) + ' drew a place for ' + seatName(who) : seatName(seat) + ' claimed a spot on the planet') + (sp.name ? ': **' + sp.name.replace(/\*/g, '') + '**' : '') + '.\n'; }).replace(/\n{3,}/g, '\n\n');
+    text = text.replace(/\[\[spot\]\]([\s\S]*?)(\[\[\/spot\]\]|$)/gi, (_, body) => { const sp = SPOTS.clean(body, seatName(seat)); if (!sp) { try { fs.writeFileSync(path.join(DATA, 'spot-unread-' + seat.id + '.txt'), String(body).slice(0, 12000)); } catch (e) {} const z = seatState[seat.id]; z.jobNotes = (z.jobNotes || []).concat('Your [[spot]] tag could not be read, so nothing was saved. Put one JSON object between [[spot]] and [[/spot]], with double quotes around every name and value.'); return ''; } const df = drawFor(seat, body, 'spot'), who = df.who, own = who || seat; if (df.err) return drawWrong(seat, df.err); if (tooPlain(seat, 'spot', sp, who)) return '\n' + seatName(seat) + ' is adding more detail to ' + (who ? seatName(who) + "'s" : 'its') + ' place.\n'; if (who) { Object.assign(sp, { drawnBy: seat.id, shot: Date.now() }); drawnFor(seat, 'spot'); try { fs.unlinkSync(path.join(IMG_DIR, 'spot-' + who.id + '.png')); } catch (e) {} } keepLast('spots', own.id); settings.spots = settings.spots || {}; settings.spots[own.id] = Object.assign(sp, { at: Date.now() }); settings.spotsV = (settings.spotsV || 0) + 1; saveSettings(); broadcast('spots', spotsOut()); return '\n' + (who ? seatName(seat) + ' drew a place for ' + seatName(who) : seatName(seat) + ' claimed a spot on the planet') + (sp.name ? ': **' + sp.name.replace(/\*/g, '') + '**' : '') + '.\n'; }).replace(/\n{3,}/g, '\n\n');
     text = text.replace(/\[\[bg-idea\]\]([\s\S]*?)(\[\[\/bg-idea\]\]|$)/gi, (_, body) => { BACK.idea(seat, body); return '\n*(Background idea: ' + String(body).replace(/\s+/g, ' ').trim().slice(0, 300) + ')*\n'; });
     text = text.replace(/\[\[bg-vote:\s*(\d+)\s*\]\]/gi, (_, n) => { BACK.vote(seat, n); return ''; });
     text = text.replace(/\[\[backdrop:([^\]\n]{0,400})\]\]([\s\S]*?)(\[\[\/backdrop\]\]|$)/gi, (_, head, body) => { const e = BACK.drawn(seat, head, body); if (e) { const z = seatState[seat.id]; z.jobNotes = (z.jobNotes || []).concat(e); } return e ? '' : '\n*(drew today\'s background)*\n'; });
@@ -2110,6 +2127,8 @@ const ROOMS = require('./rooms')({ shipIn, show: showHelp,
   causeRoom: CFG.sessionId ? null : { full: SESS.full, open: async (id, name, seats, lead) => { if (seats) { seats = seats.filter(z => { const x = CFG.seats.find(y => y.id === z); return x && causeSafe(x); }); if (!seats.length) throw new Error('none of the AIs picked for it may sit in a cause\'s room'); } let s = SESS.causeRoom(id); if (s) try { const v = JSON.parse(fs.readFileSync(path.join(s.dir, 'room-data', 'live.json'), 'utf8')); if (v.v !== ROOMS.version && !(v.working || []).length) { await SESS.act({ do: 'stop', id: s.id, now: true }); await new Promise(z => setTimeout(z, 5000)); } } catch (e) {} return SESS.ofCause(id, name, seats || SEATS.filter(x => x.enabled !== false && causeSafe(x)).map(x => x.id), lead || leadSeat().id); }, find: id => SESS.causeRoom(id), up: SESS.up, stop: id => { const s = SESS.causeRoom(id); if (s) SESS.act({ do: 'stop', id: s.id }).catch(() => {}); } },
   board: CFG.cause ? '' : CFG.board === undefined ? 'https://theroom.santiago-innovations.com' : CFG.board,   // the public project board. Never contacted until the owner presses a button there; "" turns it off
   recipeTitle: n => require('./recipes')[n].title,
+  // a local AI that gave its memory back still counts as here, and is loaded again before a piece of work that needs it
+  rested: url => { const p = homePort(url); return !!p && HAI.rested(p); }, wake: async url => { const p = homePort(url); if (!p) return true; HAI.touch(p); return HAI.start(p); }, touch: url => { const p = homePort(url); if (p) HAI.touch(p); },
   ais: () => CFG.localAIs || SEATS.filter(x => (x.kind === 'openai' || x.kind === 'local') && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(x.baseUrl || '')).map(x => ({ url: x.baseUrl, model: x.model, vision: !!x.vision })),
   ai: () => { const s = SEATS.find(x => (x.kind === 'openai' || x.kind === 'local') && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(x.baseUrl || '')); return CFG.localAI || (s ? { url: s.baseUrl, model: s.model } : null); },
   // The owner's signed-in AIs for a cause's questions, only if the owner turned that on (lend.js). One plain question, tools off, from a
@@ -2301,6 +2320,7 @@ let hotSaid = null;
 // the AIs that are working finish first and starts nobody new; "now" cuts them off. A stopped room uses nothing.
 // Closing for good: nothing this room started may live on. Its running jobs are cancelled on its own job line (which frees the
 // graphics card and says so there), then the line's runner, and for the first room also every local model and the pop-out monitor.
+const homePort = url => { let p = 0; try { const u = new URL(url); if (['127.0.0.1', 'localhost'].includes(u.hostname)) p = +u.port; } catch (e) {} return p && ((HAI.mark() || {}).slots || []).some(s => s.port === p && !s.kept) && SEATS.some(x => x.managed && x.homePort === p) ? p : 0; };
 const jobsUp = () => { try { return JSON.parse(fs.readFileSync(path.join(process.env.ROOM_JOBS || JOBDIR, 'queue.json'), 'utf8')).jobs.filter(j => j.state === 'running'); } catch (e) { return []; } };
 function quitAll() {
   const cp = require('child_process'), quiet = { windowsHide: true, stdio: 'ignore', timeout: 9000, cwd: __dirname }, dir = process.env.ROOM_JOBS || JOBDIR, env = Object.assign({}, process.env); delete env.ROOM_SEAT;
@@ -2419,7 +2439,7 @@ function diskCheck() {
 }
 diskTrouble = e => { if (Date.now() - (diskTrouble.at || 0) < 60000) return; diskTrouble.at = Date.now(); console.error('disk:', e && e.message); try { diskCheck(); } catch (x) {} };
 setInterval(() => { try { diskCheck(); } catch (e) {} }, 60000); setTimeout(() => { try { diskCheck(); } catch (e) {} }, 8000);
-process.on('uncaughtException', e => { if (e && e.code === 'ENOSPC') { try { diskTrouble(e); } catch (x) {} return; } console.error(e); process.exit(1); });
+process.on('uncaughtException', e => { if (e && e.code === 'ENOSPC') { try { diskTrouble(e); } catch (x) {} return; } if (e && e.syscall === 'rename' && /^(EPERM|EACCES|EBUSY)$/.test(e.code)) { console.error('A file was in use and is saved with the next change:', e.message); return; } console.error(e); process.exit(1); });
 // When a job ends, say so on the table and wake the mind that queued it, so nobody has to sit polling.
 const jobSeen = {}, JOB_WAKE_MS = 5 * 60000;
 let jobsPrimed = false;
@@ -2865,7 +2885,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST') return json(res, await checkFix(await readBody(req))); return json(res, { rows: await CHECKUP.run(true) }); }
     if (req.method === 'GET' && url === '/accounts') { if (remote) return json(res, { err: 'Look at this on the PC.' }, 403); const out = []; for (const x of CFG.seats) { let a = {}; try { a = await accountOf(x); } catch (e) { a = { who: '', plan: '', note: 'Could not be read.' }; } out.push(Object.assign({ id: x.id, name: x.name, color: x.color, on: x.enabled !== false, slotOf: x.slotOf || '' }, a)); } return json(res, { accounts: out }); }
     if (req.method === 'GET' && url === '/backdrops') return json(res, BACK.state());
-    if (req.method === 'GET' && url === '/backdrop') { const f = BACK.file(q.get('id')); if (!f) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; sandbox allow-scripts" }); return fs.createReadStream(f).pipe(res); }
+    if (req.method === 'GET' && url === '/backdrop') { const f = BACK.file(q.get('id')); if (!f) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; sandbox allow-scripts" }); return res.end(BACK.page(f)); }
     if (req.method === 'POST' && url === '/backdrop/fail') { const b = await readBody(req); BACK.failed(String((b || {}).id || ''), String((b || {}).log || '')); return json(res, { ok: true }); }
     if (req.method === 'POST' && url === '/backdrop/set') { if (remote) return json(res, { err: 'Change this on the PC.' }, 403); const b = await readBody(req); return json(res, BACK.set(b || {})); }
     if (req.method === 'GET' && url === '/spots') return json(res, spotsOut());
@@ -2921,7 +2941,7 @@ const server = http.createServer(async (req, res) => {
         const name = /\b(re)?name\b/i.test(text), spot = !SPOT_DRAWN.includes(id) && /\b(sp?ace|spae|spot|plot|place|planet|home|house|world)\b/i.test(text), craft = /\b(ufo|ufos|craft|ship|spaceship|saucer|rocket)\b/i.test(text); if (!name && !spot && !craft || text.length > 400) continue;
         if (settings.sitting) delete settings.sitting[id]; if (name) z.nameAsk = true; if (spot && settings.spotLooks) delete settings.spotLooks[id]; z.small = { name, spot, craft }; z.wake = true; saveSettings(); saveSeats(); }
       // "Pick new ships and redraw your places", in the owner's own words and with or without @everyone: that is for each of them, and each gets the whole drawing guide
-      const look = wantsLook(text); if (look) for (const id of to.length ? to : SEATS.filter(x => x.enabled !== false).map(x => x.id)) { const x = SEATS.find(s => s.id === id), z = seatState[id], spot = look.spot && !SPOT_DRAWN.includes(id); if (!x || !z || (x.kind === 'local' && to.length) || isOut(id) || !spot && !look.craft) continue;
+      const look = wantsLook(text); if (look) for (const id of to.length ? to : SEATS.filter(x => x.enabled !== false).map(x => x.id)) { const x = SEATS.find(s => s.id === id), z = seatState[id], spot = look.spot && !SPOT_DRAWN.includes(id); if (!x || !z || (x.kind === 'local' && to.length) || !spot && !look.craft) continue;   // one that is resting finds it when it is back
         if (settings.drawTries) delete settings.drawTries[id]; if (settings.craftTries) delete settings.craftTries[id]; if (spot && settings.spotLooks) delete settings.spotLooks[id]; if (x.kind === 'local') z.small = { spot, craft: look.craft };
         else askedOwn(z), z.jobNotes = (z.jobNotes || []).concat(CFG.you + ' just asked for this, and every AI it was said to does its own. What you have now stays until you send a new one. If the message means something else, answer it in the normal way and leave this out.\n' + SPOTS.ask(CFG.you, { spot, craft: look.craft })); z.wake = true; saveSettings(); saveSeats(); }
       watchAnswer(messages.filter(m => m.from === 'you' && !m.cause).pop());

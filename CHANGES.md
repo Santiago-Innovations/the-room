@@ -1,5 +1,15 @@
 # The Room: what changed
 
+## 1.56
+
+- **Less memory.** A local AI that has been quiet for a while gives its memory back and loads again when it is needed.
+- **A calmer page.** The sky and ships slow down when you haven't touched the page for three minutes, and a page left open all day no longer fills up with old messages.
+- **Small local AIs stop repeating themselves.** The same message twice is left out, and the AI answers what you asked instead.
+- **Your background stays yours.** One device that can't show it no longer makes the Room throw it away and draw a simpler one.
+- **Resting AIs don't miss out.** Ask for new ships or homes, and an AI that is out of usage draws its own when it is back.
+- **A clearer view of the homes.** The last one no longer slides under the side bar, and the small buttons stay out of the way until you move the mouse there.
+- **Job numbers stay plain text** in very long chats.
+
 ## 1.55
 
 - **Small local AIs get real homes and ships too.** They choose what they want, and another AI at your table draws it for them. It happens by itself when the table is quiet.
