@@ -112,6 +112,13 @@ function spoken(text, names) {
   if (!out.length) for (const m of t.matchAll(/<tool_call>\s*(\{[\s\S]*?\})\s*(?:<\/tool_call>|$)/g)) { try { const j = JSON.parse(m[1]); add(j.name, typeof j.arguments === 'string' ? JSON.parse(j.arguments) : j.arguments || {}); } catch (e) {} }
   return out.slice(0, 8);
 }
+// A small model can say the same thing over and over until it runs out of room. A paragraph it already said is left out, and a line
+// it repeats stays three times at most. Code between ``` marks is left alone.
+function once(t) {
+  return String(t).split(/(```[\s\S]*?(?:```|$))/).map((part, i) => { if (i % 2) return part; const had = new Set(), n = new Map();
+    return part.split(/(\n{2,})/).reduce((out, p, k, L) => { if (k % 2) return out; const key = p.replace(/\s+/g, ' ').trim(); if (key.length >= 60) { if (had.has(key)) return out; had.add(key); } return out + (k && out ? L[k - 1] : k ? L[k - 1] : '') + p; }, '')
+      .split('\n').filter(l => { const key = l.replace(/\s+/g, ' ').trim(); if (key.length < 12) return true; n.set(key, (n.get(key) || 0) + 1); return n.get(key) <= 3; }).join('\n'); }).join('').trim();
+}
 async function runLocal(seat, st, prompt, o) {
   const session = st.session || ('local-' + crypto.randomBytes(6).toString('hex'));
   const file = path.join(o.chatDir, session + '.json');
@@ -153,7 +160,7 @@ async function runLocal(seat, st, prompt, o) {
         asked++; msgs.push({ role: 'assistant', content: m.content }, { role: 'user', content: 'That was a tool request the Room could not read. Use one of your tools properly, or give your answer in plain words.' }); continue; }
       msgs.push({ role: 'assistant', content: real || !calls.length ? m.content || '' : '', tool_calls: calls.length ? calls : undefined });   // reasoning is not kept: it would fill the chat
       if (!calls.length && steer.q.length && step < MAX_STEPS) continue;   // the owner spoke just as it finished: answer that too
-      if (!calls.length) { text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); if (/^(<tool_call>|<function=)/.test(text)) { text = ''; err = 'it kept asking for a tool the Room could not read'; } break; }
+      if (!calls.length) { text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); if (/^(<tool_call>|<function=)/.test(text)) { text = ''; err = 'it kept asking for a tool the Room could not read'; } else if (text) { text = once(text); msgs[msgs.length - 1].content = text; } break; }
       // the same request over and over is a model going round in circles: its tools are put away for this turn and it is asked for plain words
       const sig = calls.map(c => c.function.name + c.function.arguments).join('|'); same = sig === lastCall ? same + 1 : 1; lastCall = sig;
       if (same >= 3) { plainOnly = true; for (const c of calls) msgs.push({ role: 'tool', tool_call_id: c.id, content: 'Not run: you asked for exactly this ' + same + ' times in a row, and you already have the result above.' }); if (same > 4) { err = 'it kept asking for the same tool'; break; } msgs.push({ role: 'user', content: 'Use no more tools now. Give your answer in plain words from what you already have.' }); continue; }
@@ -183,4 +190,4 @@ async function runLocal(seat, st, prompt, o) {
   if (text) { fs.mkdirSync(o.chatDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(msgs)); }
   return { text, err, session: text ? session : st.session, ctx: ctxTok };
 }
-module.exports = { runLocal, postJson, _tool: tool, _fit: fit };
+module.exports = { runLocal, postJson, once, _tool: tool, _fit: fit };

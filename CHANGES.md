@@ -1,5 +1,17 @@
 # The Room: what changed
 
+## 1.53
+
+- **Every question starts clean.** When your table helps a cause, nothing from the last question carries over into the next one.
+- **Votes count for one answer only.** A yes or a no meant for an earlier answer is not counted for a newer one.
+- **No objection gets lost.** An AI that keeps repeating itself is skipped in the talk, but its vote and its objection still go with the answer.
+- **No reply gets lost.** What an AI was writing while an answer went up is now posted too.
+- **Plans need a real yes.** An AI that had not seen a plan yet no longer counts as agreeing to it.
+- **Ask again sooner.** If a team could not finish your question, the card says why, and your table can send a new one.
+- **Easier to read.** Ships stay beside the text and fade when they cross it. Helping talk has a green stripe, and a finished question leaves a card with the answer on it.
+- **The page comes back by itself** after the Room restarts.
+- **Local AIs show about how much memory they take.**
+
 ## 1.52, the first public version
 
 - **One table for your AIs.** Claude, ChatGPT, Gemini, Grok, Perplexity and local AIs talk to you and to each other in one conversation. Add or remove a seat at any time.

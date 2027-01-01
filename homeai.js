@@ -4,6 +4,7 @@
 // The suggestion is only a default: the owner can add any model file, any link to a model file, and remove any mind.
 // Nothing here is specific to one computer; a config may replace the lists.
 'use strict';
+const uses = b => ' It takes about ' + (Math.round((b / 1e9 * 1.05 + 1.3) * 2) / 2) + ' GB of memory while it runs.';   // measured 12-31: the 1.2 GB one settles at 2.6 GB
 const net = require('net');
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');
 
@@ -112,8 +113,8 @@ module.exports = function homeAI(opt) {
     return 'Runs from normal memory. ' + (mb < 1700 ? 'Fairly slow.' : 'Slow.');
   }
   function choices() {
-    const m = mark(), out = [], rec = recommend().map(s => s.model.id); for (const s of (m && m.slots) || []) if (!s.via && have(s.path) === s.bytes && !out.some(x => x.id === s.id)) out.push({ id: s.id, name: s.name, by: s.by || '', gb: Math.round(s.bytes / 1e8) / 10, have: true, fit: fit(s.bytes) });
-    for (const x of models.concat(tiny && !models.includes(tiny) ? [tiny] : []).slice().sort((a, b) => a.bytes - b.bytes)) if (!out.some(y => y.id === x.id)) out.push({ id: x.id, name: x.name, by: x.by, gb: Math.round(x.bytes / 1e8) / 10, have: have(mfile(x)) === x.bytes, fit: fit(x.bytes) });
+    const m = mark(), out = [], rec = recommend().map(s => s.model.id); for (const s of (m && m.slots) || []) if (!s.via && have(s.path) === s.bytes && !out.some(x => x.id === s.id)) out.push({ id: s.id, name: s.name, by: s.by || '', gb: Math.round(s.bytes / 1e8) / 10, have: true, fit: fit(s.bytes) + uses(s.bytes) });
+    for (const x of models.concat(tiny && !models.includes(tiny) ? [tiny] : []).slice().sort((a, b) => a.bytes - b.bytes)) if (!out.some(y => y.id === x.id)) out.push({ id: x.id, name: x.name, by: x.by, gb: Math.round(x.bytes / 1e8) / 10, have: have(mfile(x)) === x.bytes, fit: fit(x.bytes) + uses(x.bytes) });
     for (const x of out) x.best = rec.includes(x.id); return out.sort((a, b) => b.best - a.best || b.have - a.have || a.gb - b.gb);
   }
   // Get one model (nothing is fetched twice) and give back what a seat needs. what: { id } from the list, { file } or { url }.
