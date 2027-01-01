@@ -35,7 +35,9 @@ fs.mkdirSync(DATA, { recursive: true });
 try { fs.mkdirSync(path.join(__dirname, 'room-data'), { recursive: true }); } catch (e) {}   // the job line keeps its approvals beside the program files; when the Room is started from another folder this must exist too
 if (!fs.existsSync(CFG_PATH)) fs.writeFileSync(CFG_PATH, JSON.stringify(DEFAULTS, null, 2));
 const CFG = Object.assign({}, DEFAULTS, JSON.parse(fs.readFileSync(CFG_PATH, 'utf8').replace(/^\uFEFF/, '')));   // Notepad may add a BOM
-const SEATS = CFG.seats.filter(s => s.enabled !== false);
+const causeSafe = x => ['claude', 'codex', 'agy', 'local', 'openai'].includes(x.kind) || (x.kind === 'cli' && /perplexity/i.test(x.cmd || ''));   // the kinds that were checked to stay inside a cause's room. Grok could not be checked yet (out of usage 12-31)
+const barred = x => !!CFG.cause && !causeSafe(x), BARRED = x => x.name + ' can not sit in a cause\'s room yet: nobody has checked that it stays inside the room\'s folder.';
+const SEATS = CFG.seats.filter(s => s.enabled !== false && !barred(s));
 // the local AI the Room sets up and runs by itself (homeai.js); only a seat marked "managed" uses it
 const SPOTS = require('./spots.js');
 const HAI = require('./homeai.js')(Object.assign({ dir: path.join(ROOT, 'local-ai'), note: t => sys(t) }, CFG.homeAI || {}));
@@ -197,7 +199,7 @@ const MONITOR = require('./monitor.js')({ src: path.join(__dirname, 'LiteTask.ex
   return { ais: SEATS.slice(0, 12).map(s => ({ name: seatName(s), color: s.color, busy: !!busy[s.id] })), jobs }; } });
 let CHECKUP = null;   // the checkup (checkup.js), once the Room is up
 let fetching = null;   // the chosen model on its way: { name, err }
-const tableOut = () => ({ monitor: MONITOR.can, need: CHECKUP ? CHECKUP.need() : {}, picking: fetching && Object.assign({ pct: HAI.status().pct, text: HAI.status().text }, fetching), lead: (leadSeat() || {}).id || '', better: HAI.better(), rotate: settings.rotate !== false, seats: CFG.seats.filter(x => !(hollow(x) && x.enabled === false)).map(x => ({ id: x.id, name: (seatState[x.id] || {}).name || x.name, color: x.color, local: isLocal(x), safe: causeSafe(x), hollow: hollow(x), modelName: isLocal(x) ? String(x.modelName || x.model || '').slice(0, 60) : '', added: !!x.added, on: x.enabled !== false, until: ((seatState[x.id] || {}).restUntil > Date.now() && !seatState[x.id].outGuess && !seatState[x.id].checking && seatState[x.id].restUntil) || 0, out: (seatState[x.id] || {}).restUntil > Date.now() && !seatState[x.id].checking, checking: !!(seatState[x.id] || {}).checking })) });
+const tableOut = () => ({ cause: !!CFG.cause, monitor: MONITOR.can, need: CHECKUP ? CHECKUP.need() : {}, picking: fetching && Object.assign({ pct: HAI.status().pct, text: HAI.status().text }, fetching), lead: (leadSeat() || {}).id || '', better: HAI.better(), rotate: settings.rotate !== false, seats: CFG.seats.filter(x => !(hollow(x) && x.enabled === false)).map(x => ({ id: x.id, name: (seatState[x.id] || {}).name || x.name, color: x.color, local: isLocal(x), safe: causeSafe(x), hollow: hollow(x), modelName: isLocal(x) ? String(x.modelName || x.model || '').slice(0, 60) : '', added: !!x.added, on: x.enabled !== false && !barred(x), until: ((seatState[x.id] || {}).restUntil > Date.now() && !seatState[x.id].outGuess && !seatState[x.id].checking && seatState[x.id].restUntil) || 0, out: (seatState[x.id] || {}).restUntil > Date.now() && !seatState[x.id].checking, checking: !!(seatState[x.id] || {}).checking })) });
 const swapOut = () => { const a = settings.swapAsk, o = a && CFG.seats.find(x => x.id === a.out && x.enabled !== false), i = a && CFG.seats.find(x => x.id === a.in && x.enabled === false); return o && i && (seatState[o.id] || {}).restUntil > Date.now() && !((seatState[i.id] || {}).restUntil > Date.now()) ? { out: o.id, outName: o.name, in: i.id, inName: i.name, until: seatState[o.id].restUntil } : null; };
 const PAGE_MSGS = 120;
 const initPayload = () => ({ knowStop: !!settings.knowsStop, extra: !!CFG.sessionId, table: tableOut(), swap: swapOut(), checks: checksOut(), answers: openAnswers(), owners: settings.owners || {}, approvals: asksOut(), needs: needsOut(), remembered: rememberedOut(), fence: !!CFG.fence, session: { id: CFG.sessionId || 'main', name: ROOM_NAME }, ledger: SESS.ledger(), setup: settings.setupDraft || null, rooms: ROOMS.out(), progress: PROGRESS.out(), tests: TESTS.out(), you: CFG.you, token: TOKEN, work: WORK, seats: SEATS.map(seatInfo), messages: messages.slice(-PAGE_MSGS), more: messages.length > PAGE_MSGS, status: status(), pulse, usage, live, sys: sysNow });
@@ -574,6 +576,8 @@ function stepDown(seat, err) {
 // one turn, stepping down once if the model it is on has run out
 async function runTurn(seat, st, p) {
   let r = await runCli(seat, st, p);
+  // Gemini's program ends the whole turn when its rules refuse one step. It gets its turn back and is told to go on without that step.
+  for (let k = 0; k < 2 && !r.text && !isStopped(seat) && /tool refused a step/.test(String(r.err || '')); k++) { if (r.session) { st.session = r.session; st.fork = false; } r = await runCli(seat, st, (r.session ? '' : p + '\n\n') + 'The Room: the last step you tried is not allowed here, and that is settled: do not try it or something like it again. You lose nothing by it. Go on with what you can read and already know, and write your reply to the table now.'); }
   if (!r.text && !isStopped(seat) && isLimit(r.err) && stepDown(seat, r.err)) { r = await runCli(seat, st, p); if (!r.text && isLimit(r.err)) { const w = st.swap; delete st.swap; saveSeats(); showNow(seat.id); if (w) sys(seatName(seat) + ' is out of usage on ' + modelLabel(seat, w.model) + ' too.'); } }
   return r;
 }
@@ -596,7 +600,6 @@ const mailOk = s => s.only ? !!s.mail : s.id === (leadSeat() || {}).id;
 // A cause's question: an AI may read what it needs on this computer (the owner's choice, said plainly beside the switch), but the folders
 // with passwords and logins stay shut where its program can really do that, and it changes files only in that question's folder.
 const smallAI = x => /(?:^|[^\d.a])[0-4](?:\.\d+)?\s?b\b/i.test((x.model || '') + ' ' + (x.modelName || ''));
-const causeSafe = x => ['claude', 'codex', 'agy', 'local', 'openai'].includes(x.kind) || (x.kind === 'cli' && /perplexity/i.test(x.cmd || ''));   // the kinds that were checked to stay inside a cause's room. Grok could not be checked yet (out of usage 12-31)
 const canShut = s => !hasTools(s) || s.kind === 'claude' || s.kind === 'agy' || (s.kind === 'cli' && /perplexity/i.test(s.cmd || ''));   // each checked with a planted word 12-31. Codex on Windows can only limit writing; Grok is not checked yet; Perplexity runs elsewhere and cannot see this computer
 const dropArgs = (a, many, one) => { const out = []; for (let i = 0; i < a.length; i++) { if (many.includes(a[i])) { while (i + 1 < a.length && !/^--?[a-z]/i.test(a[i + 1])) i++; continue; } if (one.includes(a[i])) { i++; continue; } out.push(a[i]); } return out; };
 function shutArgs(seat) {
@@ -637,6 +640,7 @@ function attachArgs(seat, prompt) {
   return out.slice(-(seat.attach === true ? 6 : +seat.attach || 6)).flatMap(f => ['--attach', f]);
 }
 function invocation(seat, st, promptArg) {
+  if (barred(seat)) throw new Error(BARRED(seat));   // the one door every signed-in AI goes through
   if (CFG.cause) seat = Object.assign({}, seat, { args: seat.kind === 'claude' ? dropArgs(seat.args || [], ['--allowedTools', '--disallowedTools', '--add-dir'], ['--permission-mode', '--settings', '--mcp-config']) : seat.kind === 'codex' ? [] : seat.kind === 'agy' ? dropArgs(seat.args || [], ['--add-dir'], ['--settings', '--mode']) : seat.args });   // none of the owner's own folders or rules come along
   const own = CFG.fence && seat.kind === 'claude' && !/-check$/.test(seat.id) ? (seat.args || []).filter((x, i, A) => x !== '--permission-mode' && A[i - 1] !== '--permission-mode') : (seat.args || []);   // a fenced Claude gets its mode from writeArgs
   const a = own.concat(modelArgs(seat, st.phase), gearArgs(seat, st.phase), /-cause-note$/.test(seat.id) ? [] : writeArgs(seat));   // an outsider's question gets no folders at all
@@ -1688,6 +1692,7 @@ function setupTerminal(a) {
 function changeTable(fn, why) {
   const file = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8').replace(/^\uFEFF/, '')), was = JSON.stringify(file.seats.map(x => [x.id, x.enabled !== false])), e = fn(file.seats);
   if (e) return e;
+  { const no = file.seats.find(x => x.enabled !== false && barred(x) && !JSON.parse(was).some(w => w[0] === x.id && w[1])); if (no) return BARRED(no); for (const x of file.seats) if (barred(x)) x.enabled = false; }
   if (!file.seats.some(x => x.enabled !== false)) return 'Keep at least one AI at the table.';
   if (was === JSON.stringify(file.seats.map(x => [x.id, x.enabled !== false]))) return null;
   const before = new Map(JSON.parse(was)), fresh = file.seats.filter(x => isLocal(x) && x.enabled !== false && !before.get(x.id)); if (fresh.length) sitDown(fresh.map(x => x.id));
@@ -1724,7 +1729,7 @@ function addSlot(from, name) {
 const removeSlot = id => changeTable(seats => { const i = seats.findIndex(x => x.id === id && x.added); if (i < 0) return 'Only a slot you added can be removed. The others can be dropped from the table.'; seats.splice(i, 1); }, CFG.you + ' removed a slot.');
 function rotateFor(seat, until) {   // never swaps by itself: it asks, and only when a benched mind has usage right now
   if (settings.rotate === false || until - Date.now() < 20 * 60000) return;
-  const next = CFG.seats.find(x => x.enabled === false && x.kind !== 'openai' && !((seatState[x.id] || {}).restUntil > Date.now()));
+  const next = CFG.seats.find(x => x.enabled === false && x.kind !== 'openai' && !barred(x) && !((seatState[x.id] || {}).restUntil > Date.now()));
   if (!next) return;
   settings.swapAsk = { out: seat.id, in: next.id }; saveSettings(); broadcast('swap', swapOut());
 }
@@ -1978,7 +1983,7 @@ const CAUSE = CFG.cause ? require('./cause')({ DATA, name: CFG.cause.name, sys, 
   stop: () => { stopFlag = true; for (const k of running.values()) k(); }, working: () => active || !!Object.keys(busy).length, quietFor: () => Date.now() - ((messages[messages.length - 1] || {}).ts || 0), changed: () => { try { broadcast('cause', CAUSE.out()); } catch (e) {} } }) : null;
 const ROOMS = require('./rooms')({
   // A cause gets its own room: a session of this Room with its own table and folder. Made when the owner joins, or when its first question comes in.
-  causeRoom: CFG.sessionId ? null : { open: async (id, name, seats, lead) => { let s = SESS.causeRoom(id); if (s) try { const v = JSON.parse(fs.readFileSync(path.join(s.dir, 'room-data', 'live.json'), 'utf8')); if (v.v !== ROOMS.version && !(v.working || []).length) { await SESS.act({ do: 'stop', id: s.id, now: true }); await new Promise(z => setTimeout(z, 5000)); } } catch (e) {} return SESS.ofCause(id, name, seats || SEATS.filter(x => x.enabled !== false && causeSafe(x)).map(x => x.id), lead || leadSeat().id); }, find: id => SESS.causeRoom(id), up: SESS.up, stop: id => { const s = SESS.causeRoom(id); if (s) SESS.act({ do: 'stop', id: s.id }).catch(() => {}); } },
+  causeRoom: CFG.sessionId ? null : { full: SESS.full, open: async (id, name, seats, lead) => { if (seats) { seats = seats.filter(z => { const x = CFG.seats.find(y => y.id === z); return x && causeSafe(x); }); if (!seats.length) throw new Error('none of the AIs picked for it may sit in a cause\'s room'); } let s = SESS.causeRoom(id); if (s) try { const v = JSON.parse(fs.readFileSync(path.join(s.dir, 'room-data', 'live.json'), 'utf8')); if (v.v !== ROOMS.version && !(v.working || []).length) { await SESS.act({ do: 'stop', id: s.id, now: true }); await new Promise(z => setTimeout(z, 5000)); } } catch (e) {} return SESS.ofCause(id, name, seats || SEATS.filter(x => x.enabled !== false && causeSafe(x)).map(x => x.id), lead || leadSeat().id); }, find: id => SESS.causeRoom(id), up: SESS.up, stop: id => { const s = SESS.causeRoom(id); if (s) SESS.act({ do: 'stop', id: s.id }).catch(() => {}); } },
   board: CFG.cause ? '' : CFG.board === undefined ? 'https://theroom.santiago-innovations.com' : CFG.board,   // the public project board. Never contacted until the owner presses a button there; "" turns it off
   recipeTitle: n => require('./recipes')[n].title,
   ais: () => CFG.localAIs || SEATS.filter(x => (x.kind === 'openai' || x.kind === 'local') && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(x.baseUrl || '')).map(x => ({ url: x.baseUrl, model: x.model, vision: !!x.vision })),

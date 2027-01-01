@@ -128,5 +128,6 @@ module.exports = function makeSessions(H) {   // H: { CFG, id, name, isMain, mai
     return { id: s.id, port: s.port, dir: s.dir, work: s.work };
   }
   const causeRoom = project => { const s = read().find(x => x.cause === project && !x.gone); return s ? { id: s.id, port: s.port, dir: s.dir, work: s.work, name: s.name } : null; };
-  return { ofCause, causeRoom, up: open, list, act, spend, ledger, stopAll, report, limitOf, use, setLimit };
+  const full = () => read().length >= 8;
+  return { full, ofCause, causeRoom, up: open, list, act, spend, ledger, stopAll, report, limitOf, use, setLimit };
 };
